@@ -1,3 +1,5 @@
+//go:build linux
+
 package ports
 
 import (
@@ -6,32 +8,6 @@ import (
 	"strings"
 	"syscall"
 )
-
-// enrich fills Cwd, Command, IsMine, IsSystem and Risk from /proc.
-func (r rawSocket) enrich() Port {
-	p := Port{
-		Port:     r.Port,
-		Protocol: r.Protocol,
-		PID:      r.PID,
-		Process:  r.Process,
-		IsDev:    DevPorts[r.Port],
-	}
-	if r.PID <= 0 {
-		// We could not read the owner, so it belongs to root: unsafe to stop.
-		p.Risk = RiskCritical
-		p.RiskReason = "proceso de root; no puedo inspeccionarlo"
-		return p
-	}
-	p.Command = readCmdline(r.PID)
-	p.Cwd = readCwd(r.PID)
-	p.IsMine = ownedByMe(r.PID)
-	p.IsSystem = ownedByRoot(r.PID)
-
-	scope, unit := procScope(r.PID)
-	p.Unit = unit
-	p.Risk, p.RiskReason = classifyRisk(p.Process, p.IsSystem, scope)
-	return p
-}
 
 // procScope reads the cgroup of a process and reports whether it runs under
 // the system slice (OS services) or the user slice (your apps). It also

@@ -91,12 +91,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case portsLoadedMsg:
 		m.loading = false
+		// A partial result is still useful: keep the ports and show the error.
+		if msg.list != nil {
+			m.all = msg.list
+			m.lastRefresh = time.Now()
+		}
 		if msg.err != nil {
 			m.errMsg = msg.err.Error()
 		} else {
-			m.all = msg.list
 			m.errMsg = ""
-			m.lastRefresh = time.Now()
 		}
 		return m, nil
 

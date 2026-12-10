@@ -2,28 +2,9 @@ package ports
 
 import (
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 )
-
-// rawSocket is what `ss -tulpn` reports before enrichment.
-type rawSocket struct {
-	Port     int
-	Protocol string
-	PID      int
-	Process  string
-}
-
-// listenSockets runs `ss -tulpn` and parses its output.
-// The command is run with separate arguments, never through a shell.
-func listenSockets() ([]rawSocket, error) {
-	out, err := exec.Command("ss", "-tulpn").Output()
-	if err != nil {
-		return nil, fmt.Errorf("ss falló: %w", err)
-	}
-	return parseSS(string(out))
-}
 
 // parseSS turns the text output of `ss -tulpn` into rawSocket values.
 // It is a pure function so it can be tested with fixed input.

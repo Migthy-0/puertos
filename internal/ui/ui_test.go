@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -333,5 +334,25 @@ func TestArrowsSwitchTabsOnlyOutsideFilter(t *testing.T) {
 	m.filterOn = false
 	if next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRight}); next.(Model).tabIndex() != tabCritical {
 		t.Error("→ debe cambiar de pestaña")
+	}
+}
+
+func TestPartialResultKeepsTheList(t *testing.T) {
+	m := New()
+	// A degraded refresh (ports came back, the process table did not) must keep
+	// the rows on screen and explain the problem, not blank the view.
+	next, _ := m.Update(portsLoadedMsg{
+		list: sample(),
+		err:  errors.New("no se pudo leer la tabla de procesos"),
+	})
+	got := next.(Model)
+	if len(got.all) != len(sample()) {
+		t.Errorf("se perdieron los puertos: %d", len(got.all))
+	}
+	if got.errMsg == "" {
+		t.Error("falta el mensaje de error")
+	}
+	if got.lastRefresh.IsZero() {
+		t.Error("el reloj de refresco no se actualizó")
 	}
 }

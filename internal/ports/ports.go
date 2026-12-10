@@ -1,5 +1,5 @@
-// Package ports joins the listening sockets reported by `ss` with the
-// process details available under /proc.
+// Package ports joins the listening sockets reported by the platform scanner
+// with the process details the OS exposes, and lets the UI stop them.
 package ports
 
 import (
@@ -29,7 +29,7 @@ type Port struct {
 	// Risk explains how dangerous it is to stop this process.
 	Risk       string `json:"risk"`
 	RiskReason string `json:"riskReason"`
-	Unit       string `json:"unit"` // systemd unit, when known
+	Unit       string `json:"unit"` // systemd unit or Windows service, when known
 }
 
 // DevPorts are the common development ports highlighted in the UI.
@@ -40,7 +40,26 @@ var DevPorts = map[int]bool{
 	1433: true, // sql server
 }
 
-// List returns every listening socket enriched with /proc data,
+// rawSocket is what a listening-socket scanner reports before enrichment.
+type rawSocket struct {
+	Port     int
+	Protocol string
+	PID      int
+	Process  string
+}
+
+// procInfo is one process row from the process table.
+type procInfo struct {
+	PID  int
+	Name string
+	Cmd  string
+	Svc  string
+}
+
+// procTable maps pid to process details used to enrich sockets.
+type procTable map[int]procInfo
+
+// List returns every listening socket enriched with process data,
 // deduplicated by protocol+port and sorted by port.
 func List() ([]Port, error) {
 	raw, err := listenSockets()
@@ -48,12 +67,19 @@ func List() ([]Port, error) {
 		return nil, err
 	}
 
+	// A failing process table degrades the list: the ports are still shown,
+	// without process details, and the error travels up so the UI can say so.
+	table, tableErr := loadProcTable()
+	if tableErr != nil {
+		table = procTable{}
+	}
+
 	// Deduplicate by protocol+port+PID: two different processes can share
 	// a multicast UDP port (e.g. mDNS on 5353), so keep both. The same
 	// process bound to several interfaces collapses into one row.
 	best := map[string]Port{}
 	for _, r := range raw {
-		p := r.enrich()
+		p := enrichSocket(r, table)
 		key := fmt.Sprintf("%s:%d:%d", p.Protocol, p.Port, p.PID)
 		if _, ok := best[key]; !ok {
 			best[key] = p
@@ -70,5 +96,5 @@ func List() ([]Port, error) {
 		}
 		return list[i].Protocol < list[j].Protocol
 	})
-	return list, nil
+	return list, tableErr
 }

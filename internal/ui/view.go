@@ -529,10 +529,7 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, hideTag
 		markerStyle = lipgloss.NewStyle().Bold(true).Foreground(colSelFg)
 	}
 
-	process := p.Process
-	if process == "" {
-		process = "(sin permiso)"
-	}
+	process := processLabel(p)
 
 	pid := "—"
 	if p.PID > 0 {
@@ -688,9 +685,11 @@ func (m Model) confirmView() string {
 	return m.fit(box)
 }
 
+// processLabel names a process, or says honestly that we could not read it
+// (root-owned on Linux, vanished or protected on Windows).
 func processLabel(p ports.Port) string {
 	if p.Process == "" {
-		return "(sin permiso)"
+		return "(no identificado)"
 	}
 	return p.Process
 }
