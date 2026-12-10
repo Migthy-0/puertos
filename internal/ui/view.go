@@ -2,56 +2,104 @@ package ui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/mattn/go-runewidth"
 
 	"openports/internal/ports"
 )
 
+// Calm purple palette that reads well on dark terminals.
 var (
-	titleStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("141"))
-	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	helpStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
-	selStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Background(lipgloss.Color("57"))
-	devStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Bold(true)
-	portStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("141")).Bold(true)
-	warnStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("214"))
-	dangerStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true)
-	groupStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("99")).Bold(true)
+	colAccent = lipgloss.Color("141")
+	colGroup  = lipgloss.Color("99")
+	colDim    = lipgloss.Color("245")
+	colFaint  = lipgloss.Color("240")
+	colBorder = lipgloss.Color("238")
+	colSelBg  = lipgloss.Color("57")
+	colSelFg  = lipgloss.Color("255")
+	colDevBg  = lipgloss.Color("42")
+	colDevFg  = lipgloss.Color("235")
+	colWarn   = lipgloss.Color("214")
+	colDanger = lipgloss.Color("203")
+
+	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+	stSub    = lipgloss.NewStyle().Foreground(colDim)
+	stDim    = lipgloss.NewStyle().Foreground(colDim)
+	stFaint  = lipgloss.NewStyle().Foreground(colFaint)
+	stPort   = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+	stGroup  = lipgloss.NewStyle().Bold(true).Foreground(colGroup)
+	stDev    = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colDevBg)
+	stRoot   = lipgloss.NewStyle().Foreground(colWarn)
+	stDanger = lipgloss.NewStyle().Bold(true).Foreground(colDanger)
+	stMarker = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+
+	stFrame = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(colBorder).
+		Padding(1, 2)
 )
 
+const (
+	defaultBoxWidth = 96
+	minBoxWidth     = 46
+)
+
+// View renders the whole screen.
 func (m Model) View() string {
 	if m.screen == viewConfirm {
 		return m.confirmView()
 	}
 
-	var b strings.Builder
-	b.WriteString(titleStyle.Render(" puertos "))
-	b.WriteString(dimStyle.Render("qué está escuchando en tu compu"))
-	b.WriteString("\n")
-	b.WriteString(m.filter.View())
-	b.WriteString("\n")
-	b.WriteString(lastRefreshLine(m))
-	b.WriteString("\n")
-
-	if m.errMsg != "" {
-		b.WriteString(dangerStyle.Render(" ! " + m.errMsg))
-		b.WriteString("\n")
+	inner := m.innerWidth()
+	lines := []string{
+		m.headerLine(inner),
+		m.rule(inner),
+		m.filterLine(inner),
+		"",
 	}
-
-	b.WriteString(m.listView())
-	b.WriteString("\n")
-	b.WriteString(m.footer())
-	return b.String()
+	if m.errMsg != "" {
+		lines = append(lines, stDanger.Render(padRight(truncate("! "+m.errMsg, inner), inner)))
+	}
+	lines = append(lines, m.listLines(inner)...)
+	lines = append(lines, "", m.rule(inner), m.footerLine(inner))
+	return stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 }
 
-func lastRefreshLine(m Model) string {
-	if m.lastRefresh.IsZero() {
-		return dimStyle.Render("  aún no has refrescado")
+// boxWidth is the total width of the rounded frame.
+func (m Model) boxWidth() int {
+	w := m.width
+	if w <= 0 {
+		return defaultBoxWidth
 	}
-	return dimStyle.Render("  último refresco hace: ") + portStyle.Render(formatAgo(time.Since(m.lastRefresh)))
+	w-- // leave a column of breathing room
+	if w < minBoxWidth {
+		w = minBoxWidth
+	}
+	return w
+}
+
+// innerWidth is the usable text width inside the frame.
+func (m Model) innerWidth() int {
+	w := m.boxWidth() - 6 // 2 border columns + 4 padding columns
+	if w < 24 {
+		w = 24
+	}
+	return w
+}
+
+func (m Model) rule(inner int) string {
+	return stFaint.Render(strings.Repeat("─", inner))
+}
+
+func (m Model) elapsedLabel() string {
+	if m.lastRefresh.IsZero() {
+		return "—"
+	}
+	return formatAgo(time.Since(m.lastRefresh))
 }
 
 func formatAgo(d time.Duration) string {
@@ -62,108 +110,388 @@ func formatAgo(d time.Duration) string {
 	return fmt.Sprintf("%dm %ds", total/60, total%60)
 }
 
-func (m Model) listView() string {
-	if m.loading {
-		return dimStyle.Render("  cargando…")
-	}
-	visible := m.visible()
-	if len(visible) == 0 {
-		return dimStyle.Render("  no hay puertos que coincidan")
-	}
+func (m Model) headerLine(inner int) string {
+	right := stFaint.Render("último refresco hace ") + stTitle.Render(m.elapsedLabel())
+	left := stTitle.Render("puertos") + "  " + stSub.Render("qué está escuchando en tu compu")
 
-	var b strings.Builder
-	lastCwd := ""
-	idx := 0
-	for _, p := range visible {
-		if p.Cwd != lastCwd {
-			if lastCwd != "" {
-				b.WriteString("\n")
-			}
-			label := p.Cwd
-			if label == "" {
-				label = "sin directorio identificado"
-			}
-			b.WriteString("  " + groupStyle.Render("▸ "+label) + "\n")
-			lastCwd = p.Cwd
-		}
-		line := renderRow(p)
-		if idx == m.selected {
-			line = selStyle.Render("> " + line)
-		} else {
-			line = "  " + line
-		}
-		b.WriteString(line + "\n")
-		idx++
+	gap := inner - visibleWidth(left) - visibleWidth(right)
+	if gap < 1 {
+		left = stTitle.Render("puertos")
+		gap = inner - visibleWidth(left) - visibleWidth(right)
 	}
-	return strings.TrimRight(b.String(), "\n")
+	if gap < 1 {
+		return padRight(truncate(left, inner), inner)
+	}
+	return left + strings.Repeat(" ", gap) + right
 }
 
-func renderRow(p ports.Port) string {
-	var b strings.Builder
-	b.WriteString(portStyle.Render(pad(fmt.Sprintf("%d/%s", p.Port, p.Protocol), 9)))
-	b.WriteString(" ")
-	b.WriteString(pad(procLabel(p), 22))
-	b.WriteString(" ")
-	b.WriteString(dimStyle.Render(pad(p.Cwd, 38)))
-	b.WriteString(" ")
-	if p.PID > 0 {
-		b.WriteString(dimStyle.Render(fmt.Sprintf("pid %d", p.PID)))
+func (m Model) filterLine(inner int) string {
+	var left string
+	if m.filterOn || m.filter.Value() != "" {
+		left = m.filter.View()
 	} else {
-		b.WriteString(dimStyle.Render("—"))
+		left = stFaint.Render("/  filtrar por puerto, proceso o proyecto")
 	}
+
+	if m.devOnly {
+		pill := stDev.Render(" solo dev ")
+		if gap := inner - visibleWidth(left) - visibleWidth(pill); gap >= 1 {
+			return left + strings.Repeat(" ", gap) + pill
+		}
+	}
+	return padRight(truncate(left, inner), inner)
+}
+
+func (m Model) footerLine(inner int) string {
+	keys := "↑↓ mover · enter matar · o abrir carpeta · r refrescar · / filtrar · d solo dev · q salir"
+	return stFaint.Render(padRight(truncate(keys, inner), inner))
+}
+
+// listBudget is how many lines the list may use so the frame never overflows.
+func (m Model) listBudget() int {
+	if m.height <= 0 {
+		return 60
+	}
+	chrome := 4 + 7 // border + vertical padding, then header/rule/filter/blank/blank/rule/footer
+	if m.errMsg != "" {
+		chrome++
+	}
+	budget := m.height - chrome
+	if budget < 3 {
+		budget = 3
+	}
+	return budget
+}
+
+type displayLine struct {
+	text  string
+	index int // position in the visible list, or -1 for a group header
+}
+
+func (m Model) listLines(inner int) []string {
+	if m.loading && len(m.all) == 0 {
+		return []string{stDim.Render("  cargando…")}
+	}
+
+	visible := m.visible()
+	if len(visible) == 0 {
+		return []string{stFaint.Render("  no hay puertos que coincidan")}
+	}
+
+	selected := m.selectedIndex(len(visible))
+
+	var all []displayLine
+	lastKey := "\x00none"
+	for i, p := range visible {
+		key := groupKey(p)
+		if key != lastKey {
+			if lastKey != "\x00none" {
+				all = append(all, displayLine{text: "", index: -1})
+			}
+			all = append(all, displayLine{text: groupHeader(p, inner), index: -1})
+			lastKey = key
+		}
+		all = append(all, displayLine{text: dataRow(p, i == selected, inner), index: i})
+	}
+
+	offset := 0
+	if budget := m.listBudget(); len(all) > budget {
+		for i, l := range all {
+			if l.index == selected {
+				if i >= budget {
+					offset = i - budget + 1
+				}
+				break
+			}
+		}
+		// Keep the group header in view when it is close to the window.
+		head := offset
+		for head > 0 && all[head].index != -1 {
+			head--
+		}
+		if offset-head < 3 && offset-head > 0 {
+			offset = head
+		}
+		all = all[offset:]
+		if len(all) > budget {
+			all = all[:budget]
+		}
+	}
+
+	out := make([]string, 0, len(all))
+	for _, l := range all {
+		out = append(out, l.text)
+	}
+	return out
+}
+
+func groupHeader(p ports.Port, inner int) string {
+	key := groupKey(p)
+	name := "sin proyecto"
+	pathLabel := ""
+
+	if key != "" {
+		name = filepath.Base(key)
+		if key == "/" {
+			name, pathLabel = "/", "raíz del sistema"
+		} else {
+			pathLabel = tildeHome(key)
+		}
+		if pathLabel == name {
+			pathLabel = ""
+		}
+	}
+
+	head := stGroup.Render("▸ " + name)
+	if pathLabel != "" {
+		head += "  " + stFaint.Render(pathLabel)
+	}
+	return padRight(truncate(head, inner), inner)
+}
+
+type segment struct {
+	text  string
+	style lipgloss.Style
+}
+
+// columnWidths splits the row into the fixed columns and the flexible
+// command column, shrinking gracefully on narrow terminals.
+func columnWidths(inner int) (processW, commandW, tagsW int) {
+	processW = 20
+	switch {
+	case inner < 66:
+		processW = 10
+	case inner < 74:
+		processW = 12
+	case inner < 88:
+		processW = 16
+	}
+
+	tagsW = 9
+	if inner < 70 {
+		tagsW = 8
+	}
+
+	// marker(2) port(10) gap(1) process gap(1) command gap(1) pid(11) gap(1) tags
+	fixed := 2 + 10 + 1 + processW + 1 + 1 + 11 + 1 + tagsW
+	commandW = inner - fixed
+	if commandW < 5 {
+		commandW = 0
+	}
+	return processW, commandW, tagsW
+}
+
+func dataRow(p ports.Port, selected bool, inner int) string {
+	processW, commandW, tagsW := columnWidths(inner)
+
+	base := lipgloss.NewStyle()
+	if selected {
+		base = lipgloss.NewStyle().Foreground(colSelFg)
+	}
+
+	marker := "  "
+	if selected {
+		marker = "▌ "
+	}
+
+	process := p.Process
+	if process == "" {
+		process = "(sin permiso)"
+	}
+
+	pid := "—"
+	if p.PID > 0 {
+		pid = fmt.Sprintf("pid %d", p.PID)
+	}
+
+	var tags []string
 	if p.IsDev {
-		b.WriteString(devStyle.Render("  dev"))
+		tags = append(tags, stDev.Render("dev"))
 	}
-	if !p.IsMine {
-		b.WriteString(warnStyle.Render("  !"))
+	if p.IsSystem {
+		tags = append(tags, stRoot.Render("root"))
+	}
+	tagStr := strings.Join(tags, " ")
+
+	segs := []segment{
+		{marker, stMarker},
+		{padRight(fmt.Sprintf("%d/%s", p.Port, p.Protocol), 10), stPort},
+		{" ", base},
+		{padRight(truncate(process, processW), processW), base},
+	}
+	if commandW > 0 {
+		segs = append(segs,
+			segment{" ", base},
+			segment{padRight(truncate(p.Command, commandW), commandW), stDim},
+		)
+	}
+	segs = append(segs,
+		segment{" ", base},
+		segment{padLeft(truncate(pid, 11), 11), stDim},
+		segment{" ", base},
+		segment{padLeft(truncate(tagStr, tagsW), tagsW), base},
+	)
+
+	var b strings.Builder
+	total := 0
+	for _, s := range segs {
+		st := s.style
+		if selected {
+			st = st.Background(colSelBg)
+		}
+		b.WriteString(st.Render(s.text))
+		total += visibleWidth(s.text)
+	}
+	if total < inner {
+		filler := strings.Repeat(" ", inner-total)
+		if selected {
+			b.WriteString(base.Background(colSelBg).Render(filler))
+		} else {
+			b.WriteString(filler)
+		}
 	}
 	return b.String()
 }
 
-func procLabel(p ports.Port) string {
+func (m Model) confirmView() string {
+	p := m.confirmPort
+	inner := m.innerWidth()
+	if inner > 62 {
+		inner = 62
+	}
+
+	kv := func(k, v string) string {
+		return stFaint.Render(padLeft(k, 9)) + "  " + padRight(truncate(v, inner-11), inner-11)
+	}
+
+	lines := []string{
+		stDanger.Render("¿Matar este proceso?"),
+		stFaint.Render(strings.Repeat("─", inner)),
+		"",
+		kv("proceso", processLabel(p)),
+		kv("pid", fmt.Sprint(p.PID)),
+		kv("puerto", fmt.Sprintf("%d %s", p.Port, p.Protocol)),
+	}
+	if p.Command != "" {
+		lines = append(lines, kv("comando", p.Command))
+	}
+	if p.Cwd != "" {
+		lines = append(lines, kv("carpeta", tildeHome(p.Cwd)))
+	}
+
+	if !p.IsMine || p.IsSystem {
+		who := "de otro usuario"
+		if p.IsSystem {
+			who = "del sistema"
+		}
+		lines = append(lines,
+			"",
+			stRoot.Render(padRight(truncate("! este proceso es "+who+", matarlo puede afectar tu sistema", inner), inner)),
+		)
+	}
+
+	lines = append(lines,
+		"",
+		stDanger.Render("[y] sí, matar")+"   "+stFaint.Render("[n/esc] cancelar"),
+		stFaint.Render("se envía SIGTERM; el proceso puede tardar un momento en cerrar"),
+	)
+	box := stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
+	if m.width > 0 && m.height > 0 {
+		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
+	}
+	return box
+}
+
+func processLabel(p ports.Port) string {
 	if p.Process == "" {
 		return "(sin permiso)"
 	}
 	return p.Process
 }
 
-func pad(s string, n int) string {
-	if len(s) >= n {
-		return s[:n]
+// tildeHome shortens paths under the user's home directory.
+func tildeHome(path string) string {
+	home := homeDir()
+	if home == "" {
+		return path
 	}
-	return s + strings.Repeat(" ", n-len(s))
+	if path == home {
+		return "~"
+	}
+	if strings.HasPrefix(path, home+"/") {
+		return "~" + strings.TrimPrefix(path, home)
+	}
+	return path
 }
 
-func (m Model) footer() string {
-	parts := []string{
-		"↑/↓ mover", "enter matar", "o abrir carpeta", "r refrescar", "/ filtrar", "d solo dev", "q salir",
-	}
-	return helpStyle.Render(strings.Join(parts, " · "))
-}
-
-func (m Model) confirmView() string {
-	p := m.confirmPort
-	var b strings.Builder
-	b.WriteString(dangerStyle.Render("¿Matar este proceso?"))
-	b.WriteString("\n\n")
-	b.WriteString(fmt.Sprintf("  proceso  %s\n", p.Process))
-	b.WriteString(fmt.Sprintf("  pid      %d\n", p.PID))
-	b.WriteString(fmt.Sprintf("  puerto   %d %s\n", p.Port, p.Protocol))
-	if p.Command != "" {
-		b.WriteString(fmt.Sprintf("  comando  %s\n", p.Command))
-	}
-	if p.Cwd != "" {
-		b.WriteString(fmt.Sprintf("  carpeta  %s\n", p.Cwd))
-	}
-	if !p.IsMine || p.IsSystem {
-		who := "de otro usuario"
-		if p.IsSystem {
-			who = "del sistema"
+// visibleWidth is the display width of a string, ignoring ANSI escapes.
+func visibleWidth(s string) int {
+	w := 0
+	inEsc := false
+	for _, r := range s {
+		if inEsc {
+			if r == 'm' {
+				inEsc = false
+			}
+			continue
 		}
-		b.WriteString("\n" + warnStyle.Render(fmt.Sprintf("  ! este proceso es %s: matarlo puede afectar tu sistema", who)))
+		if r == 0x1b {
+			inEsc = true
+			continue
+		}
+		w += runewidth.RuneWidth(r)
 	}
-	b.WriteString("\n\n")
-	b.WriteString(dangerStyle.Render("  [y] sí, matar"))
-	b.WriteString(dimStyle.Render("     [n/esc] cancelar"))
+	return w
+}
+
+// truncate cuts s to at most width display columns, keeping ANSI escapes
+// intact and marking the cut with an ellipsis.
+func truncate(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if visibleWidth(s) <= width {
+		return s
+	}
+
+	var b strings.Builder
+	w := 0
+	inEsc := false
+	for _, r := range s {
+		if inEsc {
+			b.WriteRune(r)
+			if r == 'm' {
+				inEsc = false
+			}
+			continue
+		}
+		if r == 0x1b {
+			inEsc = true
+			b.WriteRune(r)
+			continue
+		}
+		rw := runewidth.RuneWidth(r)
+		if w+rw > width-1 {
+			break
+		}
+		b.WriteRune(r)
+		w += rw
+	}
+	b.WriteString("…")
+	b.WriteString("\x1b[0m")
 	return b.String()
+}
+
+func padRight(s string, width int) string {
+	if w := visibleWidth(s); w < width {
+		return s + strings.Repeat(" ", width-w)
+	}
+	return s
+}
+
+func padLeft(s string, width int) string {
+	if w := visibleWidth(s); w < width {
+		return strings.Repeat(" ", width-w) + s
+	}
+	return s
 }

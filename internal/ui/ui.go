@@ -3,6 +3,8 @@ package ui
 
 import (
 	"fmt"
+	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -154,7 +156,8 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// visible returns the ports that pass the current filter and devOnly flag.
+// visible returns the ports that pass the current filter and devOnly flag,
+// sorted so that ports sharing a project folder stay contiguous.
 func (m Model) visible() []ports.Port {
 	query := strings.ToLower(strings.TrimSpace(m.filter.Value()))
 	out := make([]ports.Port, 0, len(m.all))
@@ -167,7 +170,56 @@ func (m Model) visible() []ports.Port {
 		}
 		out = append(out, p)
 	}
+
+	// Groups that contain a development port come first: that is what the
+	// user is usually looking for.
+	groupDev := make(map[string]bool, len(out))
+	for _, p := range out {
+		if p.IsDev {
+			groupDev[groupKey(p)] = true
+		}
+	}
+
+	sort.SliceStable(out, func(i, j int) bool {
+		ki, kj := groupKey(out[i]), groupKey(out[j])
+		if (ki == "") != (kj == "") {
+			return kj == "" // the fallback group always goes last
+		}
+		if groupDev[ki] != groupDev[kj] {
+			return groupDev[ki]
+		}
+		if ki != kj {
+			return ki < kj
+		}
+		if out[i].Port != out[j].Port {
+			return out[i].Port < out[j].Port
+		}
+		return out[i].Protocol < out[j].Protocol
+	})
 	return out
+}
+
+// homeDir is the current user's home directory.
+func homeDir() string {
+	return os.Getenv("HOME")
+}
+
+// groupKey is the project folder that groups a port. Ports without a
+// readable cwd, and those running in the home directory itself, share the
+// fallback group key "" so unrelated processes do not fake a project.
+func groupKey(p ports.Port) string {
+	if p.Cwd == "" || p.Cwd == homeDir() {
+		return ""
+	}
+	return p.Cwd
+}
+
+// selectedIndex clamps the cursor to a valid position.
+func (m Model) selectedIndex(length int) int {
+	if length == 0 {
+		return 0
+	}
+	return clamp(m.selected, 0, length-1)
 }
 
 // matchPort reports whether the query matches the port, process or cwd.

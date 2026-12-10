@@ -73,3 +73,62 @@ func TestViewRenders(t *testing.T) {
 		t.Error("confirmView() no muestra el proceso")
 	}
 }
+
+func TestVisibleGroupsContiguous(t *testing.T) {
+	m := New()
+	m.all = []ports.Port{
+		{Port: 9000, Protocol: "tcp", Cwd: "/tmp/a", Process: "a1"},
+		{Port: 100, Protocol: "tcp", Cwd: "/tmp/b", Process: "b1"},
+		{Port: 1000, Protocol: "tcp", Cwd: "/tmp/a", Process: "a2"},
+		{Port: 5555, Protocol: "tcp", Cwd: homeDir(), Process: "home"},
+		{Port: 6666, Protocol: "tcp", Cwd: "", Process: "nocwd"},
+	}
+
+	got := m.visible()
+	var groups []string
+	for _, p := range got {
+		groups = append(groups, groupKey(p))
+	}
+
+	want := []string{"/tmp/a", "/tmp/a", "/tmp/b", "", ""}
+	if strings.Join(groups, ",") != strings.Join(want, ",") {
+		t.Fatalf("orden de grupos = %v, esperaba %v", groups, want)
+	}
+}
+
+func TestTruncateAndPad(t *testing.T) {
+	// ANSI escapes must not count as visible columns.
+	styled := "\x1b[38;5;141mhello\x1b[0m"
+	if w := visibleWidth(styled); w != 5 {
+		t.Fatalf("visibleWidth = %d, esperaba 5", w)
+	}
+
+	if got := visibleWidth(truncate("abcdefghij", 5)); got != 5 {
+		t.Errorf("truncate(10→5) mide %d, esperaba 5", got)
+	}
+	if got := visibleWidth(padRight("hi", 6)); got != 6 {
+		t.Errorf("padRight mide %d, esperaba 6", got)
+	}
+	if got := visibleWidth(padLeft("hi", 6)); got != 6 {
+		t.Errorf("padLeft mide %d, esperaba 6", got)
+	}
+
+	// Wide characters take two columns.
+	if got := visibleWidth("日本語"); got != 6 {
+		t.Errorf("visibleWidth(日本語) = %d, esperaba 6", got)
+	}
+}
+
+func TestFrameFitsTerminalWidth(t *testing.T) {
+	m := New()
+	m.all = sample()
+	m.lastRefresh = time.Now()
+	m.width = 80
+	m.height = 30
+
+	for i, line := range strings.Split(m.View(), "\n") {
+		if w := visibleWidth(line); w > 80 {
+			t.Errorf("línea %d mide %d columnas, excede el ancho 80", i, w)
+		}
+	}
+}
