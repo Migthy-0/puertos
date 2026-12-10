@@ -13,3 +13,6 @@ web/.vite/
 
 # Antigravity local state
 .atl/
+
+# Release artifacts
+dist/
