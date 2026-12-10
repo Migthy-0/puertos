@@ -174,9 +174,12 @@ func TestFrameFitsTerminalWidth(t *testing.T) {
 	m.width = 80
 	m.height = 30
 
+	// Every line of the frame must be exactly the frame width: a shorter line
+	// breaks the right border, a longer one clips it.
+	want := m.boxWidth()
 	for i, line := range strings.Split(m.View(), "\n") {
-		if w := visibleWidth(line); w > 80 {
-			t.Errorf("línea %d mide %d columnas, excede el ancho 80", i, w)
+		if w := visibleWidth(line); w != want {
+			t.Errorf("línea %d mide %d columnas, esperaba %d", i, w, want)
 		}
 	}
 }

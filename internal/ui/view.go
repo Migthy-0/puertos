@@ -18,7 +18,7 @@ var (
 	colGroup  = lipgloss.Color("99")
 	colDim    = lipgloss.Color("245")
 	colFaint  = lipgloss.Color("240")
-	colBorder = lipgloss.Color("238")
+	colBorder = lipgloss.AdaptiveColor{Light: "250", Dark: "60"}
 	colSelBg  = lipgloss.Color("57")
 	colSelFg  = lipgloss.Color("255")
 	colDevBg  = lipgloss.Color("42")
@@ -29,14 +29,21 @@ var (
 	// Zebra stripes and the group header band adapt to light and dark themes.
 	colStripeA = lipgloss.AdaptiveColor{Light: "254", Dark: "235"}
 	colStripeB = lipgloss.AdaptiveColor{Light: "252", Dark: "237"}
-	colBand    = lipgloss.AdaptiveColor{Light: "249", Dark: "238"}
+	colBand    = lipgloss.AdaptiveColor{Light: "250", Dark: "238"}
+
+	// Text on top of the band and the column legend need real contrast.
+	colBandName = lipgloss.AdaptiveColor{Light: "90", Dark: "183"}
+	colBandPath = lipgloss.AdaptiveColor{Light: "240", Dark: "250"}
+	colLegend   = lipgloss.AdaptiveColor{Light: "245", Dark: "247"}
 
 	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stSub    = lipgloss.NewStyle().Foreground(colDim)
 	stDim    = lipgloss.NewStyle().Foreground(colDim)
 	stFaint  = lipgloss.NewStyle().Foreground(colFaint)
 	stPort   = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
-	stGroup  = lipgloss.NewStyle().Bold(true).Foreground(colGroup)
+	stGroup  = lipgloss.NewStyle().Bold(true).Foreground(colBandName)
+	stBand   = lipgloss.NewStyle().Foreground(colBandPath)
+	stLegend = lipgloss.NewStyle().Foreground(colLegend)
 	stDev    = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colDevBg)
 	stRoot   = lipgloss.NewStyle().Foreground(colWarn)
 	stDanger = lipgloss.NewStyle().Bold(true).Foreground(colDanger)
@@ -139,7 +146,7 @@ func (m Model) filterLine(inner int) string {
 	if m.filterOn || m.filter.Value() != "" {
 		left = m.filter.View()
 	} else {
-		left = stFaint.Render("/  filtrar dentro de esta pestaña")
+		left = stLegend.Render("/  filtrar dentro de esta pestaña")
 	}
 	return padRight(truncate(left, inner), inner)
 }
@@ -153,7 +160,7 @@ func (m Model) tabsLine(inner int) string {
 			b.WriteString(stTab.Render(" " + label + " "))
 		} else {
 			b.WriteString(" ")
-			b.WriteString(stFaint.Render(label))
+			b.WriteString(stLegend.Render(label))
 			b.WriteString(" ")
 		}
 		if i < len(tabs)-1 {
@@ -165,7 +172,7 @@ func (m Model) tabsLine(inner int) string {
 
 func (m Model) footerLine(inner int) string {
 	keys := "⇥ pestañas · ↑↓ mover · enter matar · o abrir · r refrescar · / filtrar · q salir"
-	return stFaint.Render(padRight(truncate(keys, inner), inner))
+	return stLegend.Render(padRight(truncate(keys, inner), inner))
 }
 
 // listBudget is how many lines the list may use so the frame never overflows.
@@ -281,7 +288,7 @@ func tableHeader(inner int) string {
 	}
 	line += " " + padLeft("PID", 8) + " " + padRight("", tagsW)
 
-	return stFaint.Render(padRight(truncate(line, inner), inner))
+	return stLegend.Render(padRight(truncate(line, inner), inner))
 }
 
 // groupHeader is the title band of a project table: name, path and count.
@@ -305,7 +312,7 @@ func groupHeader(p ports.Port, count int, inner int) string {
 	band := lipgloss.NewStyle().Background(colBand)
 	left := band.Render(" ") + stGroup.Background(colBand).Render("▸ "+name)
 	if pathLabel != "" {
-		left += band.Render("  ") + stFaint.Background(colBand).Render(pathLabel)
+		left += band.Render("  ") + stBand.Background(colBand).Render(pathLabel)
 	}
 
 	badge := fmt.Sprintf("%d ", count)
@@ -314,7 +321,7 @@ func groupHeader(p ports.Port, count int, inner int) string {
 		gap = 0
 		left = truncate(left, inner-visibleWidth(badge))
 	}
-	out := left + band.Render(strings.Repeat(" ", gap)) + stFaint.Background(colBand).Render(badge)
+	out := left + band.Render(strings.Repeat(" ", gap)) + stBand.Background(colBand).Render(badge)
 	return padRight(out, inner)
 }
 
