@@ -82,3 +82,7 @@ go test ./...
 The parsers for both platforms are pure functions tested on any operating system, so
 `go test ./...` covers the Windows parsing too. What only a real Windows machine can
 prove is the behaviour of the commands themselves.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
