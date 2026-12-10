@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"openports/internal/ports"
 )
@@ -67,6 +68,9 @@ func New() Model {
 	f := textinput.New()
 	f.Placeholder = "puerto, proceso o proyecto…"
 	f.Prompt = "/ "
+	f.PromptStyle = lipgloss.NewStyle().Foreground(colAccent)
+	f.TextStyle = lipgloss.NewStyle().Foreground(colInk)
+	f.PlaceholderStyle = lipgloss.NewStyle().Foreground(colLegend)
 	return Model{filter: f, tab: tabDev}
 }
 

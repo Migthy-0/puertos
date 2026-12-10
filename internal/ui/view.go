@@ -12,49 +12,63 @@ import (
 	"openports/internal/ports"
 )
 
-// Calm purple palette that reads well on dark terminals.
+// "Paper" palette: white surfaces with dark ink. Every text colour here is
+// explicit, because the terminal default (usually light) would be unreadable
+// on a white background.
 var (
-	colAccent = lipgloss.Color("141")
-	colGroup  = lipgloss.Color("99")
-	colDim    = lipgloss.Color("245")
-	colFaint  = lipgloss.Color("240")
-	colBorder = lipgloss.AdaptiveColor{Light: "250", Dark: "60"}
-	colSelBg  = lipgloss.Color("57")
-	colSelFg  = lipgloss.Color("255")
-	colDevBg  = lipgloss.Color("42")
-	colDevFg  = lipgloss.Color("235")
-	colWarn   = lipgloss.Color("214")
-	colDanger = lipgloss.Color("203")
+	colSurface = lipgloss.Color("#faf7ff")
+	colInk     = lipgloss.Color("#241a33")
+	colAccent  = lipgloss.Color("#6b3fa0")
+	colGroup   = lipgloss.Color("#4a2472")
+	colDim     = lipgloss.Color("#4f4763")
+	colCommand = lipgloss.Color("#4f4763")
+	colFaint   = lipgloss.Color("#d8cfe8")
+	colBorder  = lipgloss.Color("#b9a9d4")
+	colSelBg   = lipgloss.Color("#e0d0ff")
+	colSelFg   = lipgloss.Color("#241a33")
+	colWarn    = lipgloss.Color("#8a6a12")
+	colDanger  = lipgloss.Color("#b3261e")
 
-	// Zebra stripes and the group header band adapt to light and dark themes.
-	colStripeA = lipgloss.AdaptiveColor{Light: "254", Dark: "235"}
-	colStripeB = lipgloss.AdaptiveColor{Light: "252", Dark: "237"}
-	colBand    = lipgloss.AdaptiveColor{Light: "250", Dark: "238"}
+	colDevBg   = lipgloss.Color("#b9f0d6")
+	colDevFg   = lipgloss.Color("#10402e")
+	colInfraBg = lipgloss.Color("#fbe0a6")
+	colInfraFg = lipgloss.Color("#4a3a08")
+	colCritBg  = lipgloss.Color("#f9b8bb")
+	colCritFg  = lipgloss.Color("#5a1216")
 
-	// Text on top of the band and the column legend need real contrast.
-	colBandName = lipgloss.AdaptiveColor{Light: "90", Dark: "183"}
-	colBandPath = lipgloss.AdaptiveColor{Light: "240", Dark: "250"}
-	colLegend   = lipgloss.AdaptiveColor{Light: "245", Dark: "247"}
+	// Zebra stripes and the project header band, on paper.
+	colStripeA = lipgloss.Color("#ffffff")
+	colStripeB = lipgloss.Color("#f5f0ff")
+	colBand    = lipgloss.Color("#ece4fa")
+
+	// Text on top of the band and the column legend.
+	colBandName = lipgloss.Color("#4a2472")
+	colBandPath = lipgloss.Color("#5c5470")
+	colLegend   = lipgloss.Color("#6a6178")
 
 	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stSub    = lipgloss.NewStyle().Foreground(colDim)
 	stDim    = lipgloss.NewStyle().Foreground(colDim)
+	stCmd    = lipgloss.NewStyle().Foreground(colCommand)
+	stInk    = lipgloss.NewStyle().Foreground(colInk)
 	stFaint  = lipgloss.NewStyle().Foreground(colFaint)
 	stPort   = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stGroup  = lipgloss.NewStyle().Bold(true).Foreground(colBandName)
 	stBand   = lipgloss.NewStyle().Foreground(colBandPath)
 	stLegend = lipgloss.NewStyle().Foreground(colLegend)
 	stDev    = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colDevBg)
+	stInfra  = lipgloss.NewStyle().Bold(true).Foreground(colInfraFg).Background(colInfraBg)
+	stCrit   = lipgloss.NewStyle().Bold(true).Foreground(colCritFg).Background(colCritBg)
 	stRoot   = lipgloss.NewStyle().Foreground(colWarn)
 	stDanger = lipgloss.NewStyle().Bold(true).Foreground(colDanger)
 	stMarker = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
-	stCrit   = lipgloss.NewStyle().Bold(true).Foreground(colSelFg).Background(colDanger)
-	stInfra  = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colWarn)
-	stTab    = lipgloss.NewStyle().Bold(true).Foreground(colSelFg).Background(colSelBg)
+	stTab    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#ffffff")).Background(colAccent)
 
 	stFrame = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colBorder).
+		Background(colSurface).
+		Foreground(colInk).
 		Padding(1, 2)
 )
 
@@ -71,18 +85,35 @@ func (m Model) View() string {
 
 	inner := m.innerWidth()
 	lines := []string{
-		m.headerLine(inner),
-		m.rule(inner),
-		m.tabsLine(inner),
-		m.filterLine(inner),
-		"",
+		m.paint(m.headerLine(inner), inner),
+		m.paint(m.rule(inner), inner),
+		m.paint(m.tabsLine(inner), inner),
+		m.paint(m.filterLine(inner), inner),
+		m.paint("", inner),
 	}
 	if m.errMsg != "" {
-		lines = append(lines, stDanger.Render(padRight(truncate("! "+m.errMsg, inner), inner)))
+		lines = append(lines, m.paint(stDanger.Render(truncate("! "+m.errMsg, inner)), inner))
 	}
 	lines = append(lines, m.listLines(inner)...)
-	lines = append(lines, "", m.rule(inner), m.footerLine(inner))
+	lines = append(lines, m.paint("", inner), m.paint(m.rule(inner), inner), m.paint(m.footerLine(inner), inner))
 	return m.fit(stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...)))
+}
+
+// paintAll paints every line with the paper background.
+func (m Model) paintAll(lines []string, inner int) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = m.paint(l, inner)
+	}
+	return out
+}
+
+// paint fills a line to the inner width with the paper background, so the box
+// looks solid instead of letting the terminal background show through.
+func (m Model) paint(line string, inner int) string {
+	return lipgloss.NewStyle().
+		Background(colSurface).
+		Render(padRight(line, inner))
 }
 
 // fit is a safety net: no line may ever escape the terminal width, whatever
@@ -142,7 +173,7 @@ func formatAgo(d time.Duration) string {
 }
 
 func (m Model) headerLine(inner int) string {
-	right := stFaint.Render("último refresco hace ") + stTitle.Render(m.elapsedLabel())
+	right := stLegend.Render("último refresco hace ") + stTitle.Render(m.elapsedLabel())
 	left := stTitle.Render("puertos") + "  " + stSub.Render("qué está escuchando en tu compu")
 
 	gap := inner - visibleWidth(left) - visibleWidth(right)
@@ -213,12 +244,12 @@ type displayLine struct {
 
 func (m Model) listLines(inner int) []string {
 	if m.loading && len(m.all) == 0 {
-		return []string{stDim.Render("  cargando…")}
+		return []string{m.paint(stDim.Render("  cargando…"), inner)}
 	}
 
 	visible := m.visible()
 	if len(visible) == 0 {
-		return []string{stFaint.Render("  no hay puertos que coincidan")}
+		return []string{m.paint(stLegend.Render("  no hay puertos que coincidan"), inner)}
 	}
 
 	selected := m.selectedIndex(len(visible))
@@ -241,10 +272,13 @@ func (m Model) listLines(inner int) []string {
 	}
 
 	var all []displayLine
-	all = append(all, displayLine{text: tableHeader(inner), index: -1}, displayLine{text: "", index: -1})
+	all = append(all,
+		displayLine{text: m.paint(tableHeader(inner), inner), index: -1},
+		displayLine{text: m.paint("", inner), index: -1},
+	)
 	for gi, g := range groups {
 		if gi > 0 {
-			all = append(all, displayLine{text: "", index: -1})
+			all = append(all, displayLine{text: m.paint("", inner), index: -1})
 		}
 		all = append(all, displayLine{text: groupHeader(g.ports[0], len(g.ports), inner), index: -1})
 		for j, p := range g.ports {
@@ -388,7 +422,7 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 
 	// The selected row keeps its own highlight; the rest alternate stripes.
 	bg := stripe
-	base := lipgloss.NewStyle()
+	base := stInk
 	if selected {
 		bg = colSelBg
 		base = lipgloss.NewStyle().Foreground(colSelFg)
@@ -427,15 +461,23 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 		{" ", base},
 		{padRight(truncate(process, processW), processW), base},
 	}
+
+	// Secondary columns must stay readable, and on the selected row they need
+	// the selection's own foreground or they drown in the purple background.
+	secondary := stCmd
+	if selected {
+		secondary = lipgloss.NewStyle().Foreground(colSelFg)
+	}
+
 	if commandW > 0 {
 		segs = append(segs,
 			segment{" ", base},
-			segment{padRight(truncate(p.Command, commandW), commandW), stDim},
+			segment{padRight(truncate(p.Command, commandW), commandW), secondary},
 		)
 	}
 	segs = append(segs,
 		segment{" ", base},
-		segment{padLeft(truncate(pid, 8), 8), stDim},
+		segment{padLeft(truncate(pid, 8), 8), secondary},
 		segment{" ", base},
 		segment{padLeft(truncate(tagStr, tagsW), tagsW), base},
 	)
@@ -474,7 +516,7 @@ func (m Model) confirmView() string {
 	}
 
 	kv := func(k, v string) string {
-		return stFaint.Render(padLeft(k, 9)) + "  " + padRight(truncate(v, inner-11), inner-11)
+		return stLegend.Render(padLeft(k, 9)) + "  " + stInk.Render(padRight(truncate(v, inner-11), inner-11))
 	}
 
 	lines := []string{
@@ -531,7 +573,7 @@ func (m Model) confirmView() string {
 		stDanger.Render(confirmLabel)+"   "+stFaint.Render("[n/esc] cancelar"),
 		stFaint.Render("se envía SIGTERM; el proceso puede tardar un momento en cerrar"),
 	)
-	box := stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
+	box := stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, m.paintAll(lines, inner)...))
 	if m.width > 0 && m.height > 0 {
 		return m.fit(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box))
 	}
