@@ -283,7 +283,7 @@ func (m Model) legendLine(inner int) string {
 }
 
 func (m Model) footerLine(inner int) string {
-	keys := "⇥ / ←→ pestañas · ↑↓ mover · enter matar · o abrir · r refrescar · / filtrar · q salir"
+	keys := "Tab / ←→ pestañas · ↑↓ mover · enter matar · o abrir · r refrescar · / filtrar · q salir"
 	return stLegend.Render(padRight(truncate(keys, inner), inner))
 }
 
