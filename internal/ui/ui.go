@@ -69,7 +69,7 @@ func New() Model {
 	f.Placeholder = "puerto, proceso o proyecto…"
 	f.Prompt = "/ "
 	f.PromptStyle = lipgloss.NewStyle().Foreground(colAccent)
-	f.TextStyle = lipgloss.NewStyle().Foreground(colInk)
+	f.TextStyle = lipgloss.NewStyle().Foreground(colText)
 	f.PlaceholderStyle = lipgloss.NewStyle().Foreground(colLegend)
 	return Model{filter: f, tab: tabDev}
 }
