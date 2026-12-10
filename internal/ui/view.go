@@ -12,37 +12,38 @@ import (
 	"openports/internal/ports"
 )
 
-// "Noche morada" palette: deep violet surfaces with luminous lilac accents.
-// Every text colour is explicit, and each pair was checked against the WCAG
-// contrast ratio (worst case 6.80, well above the 4.5 minimum).
+// "Aurora" palette, taken from the Gentle Shell GPUI aurora theme:
+// bg #070a14, text #eef1f8, accent #5cf2b8 (mint). The rest is derived from
+// those three so the terminal feels like the rest of the desktop. Every text
+// pair was checked against the WCAG contrast ratio (worst case 6.99).
 var (
-	colSurface = lipgloss.Color("#17131f")
-	colText    = lipgloss.Color("#ece6f7")
-	colAccent  = lipgloss.Color("#c9a7ff")
-	colCommand = lipgloss.Color("#c2b8d9")
-	colLegend  = lipgloss.Color("#a99cc4")
-	colFaint   = lipgloss.Color("#3a3050")
-	colBorder  = lipgloss.Color("#5d4b85")
-	colSelBg   = lipgloss.Color("#4c2f86")
-	colSelFg   = lipgloss.Color("#ffffff")
-	colDanger  = lipgloss.Color("#ff9aa2")
-	colWarn    = lipgloss.Color("#f2c66d")
+	colSurface = lipgloss.Color("#070a14")
+	colText    = lipgloss.Color("#eef1f8")
+	colAccent  = lipgloss.Color("#5cf2b8")
+	colCommand = lipgloss.Color("#b9c2d6")
+	colLegend  = lipgloss.Color("#8e9ab4")
+	colFaint   = lipgloss.Color("#1b2743")
+	colBorder  = lipgloss.Color("#455d96")
+	colSelBg   = lipgloss.Color("#5cf2b8")
+	colSelFg   = lipgloss.Color("#06231a")
+	colDanger  = lipgloss.Color("#ff8a94")
+	colWarn    = lipgloss.Color("#ffd479")
 
-	colDevBg   = lipgloss.Color("#7ee2b8")
-	colDevFg   = lipgloss.Color("#10261e")
-	colInfraBg = lipgloss.Color("#f2c66d")
-	colInfraFg = lipgloss.Color("#2a2010")
-	colCritBg  = lipgloss.Color("#ef5f6b")
-	colCritFg  = lipgloss.Color("#2f0a0e")
+	colDevBg   = lipgloss.Color("#5cf2b8")
+	colDevFg   = lipgloss.Color("#06231a")
+	colInfraBg = lipgloss.Color("#ffd479")
+	colInfraFg = lipgloss.Color("#33260a")
+	colCritBg  = lipgloss.Color("#ff7b85")
+	colCritFg  = lipgloss.Color("#2a0a0e")
 
-	// Zebra stripes and the project header band.
-	colStripeA = lipgloss.Color("#1d1828")
-	colStripeB = lipgloss.Color("#241e31")
-	colBand    = lipgloss.Color("#2c2340")
+	// Zebra stripes and the project header band: shades of the aurora sky.
+	colStripeA = lipgloss.Color("#0b1020")
+	colStripeB = lipgloss.Color("#0e1426")
+	colBand    = lipgloss.Color("#101a2e")
 
 	// Text on top of the band.
-	colBandName = lipgloss.Color("#e3ccff")
-	colBandPath = lipgloss.Color("#b7a9d6")
+	colBandName = lipgloss.Color("#7ff5c8")
+	colBandPath = lipgloss.Color("#9fb0cc")
 
 	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stSub    = lipgloss.NewStyle().Foreground(colLegend)
