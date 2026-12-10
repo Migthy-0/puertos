@@ -416,7 +416,10 @@ func groupHeader(p ports.Port, count int, inner int) string {
 		left += band.Render("  ") + stBand.Background(colBand).Render(pathLabel)
 	}
 
-	badge := fmt.Sprintf("%d ", count)
+	badge := fmt.Sprintf("%d puertos ", count)
+	if count == 1 {
+		badge = "1 puerto "
+	}
 	gap := inner - visibleWidth(left) - visibleWidth(badge)
 	if gap < 0 {
 		gap = 0
