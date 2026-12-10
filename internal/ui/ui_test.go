@@ -266,3 +266,32 @@ func TestTagMatchingActiveTabIsHidden(t *testing.T) {
 		}
 	}
 }
+
+func TestLegendExplainsOnlyVisibleTags(t *testing.T) {
+	m := New()
+	m.all = sample()
+	m.lastRefresh = time.Now()
+
+	// The desarrollo tab hides the dev tag, so its legend must not explain it.
+	m.tab = tabDev
+	if legend := m.legendLine(100); strings.Contains(legend, "desarrollo") {
+		t.Errorf("la leyenda de desarrollo no debe explicar dev: %q", legend)
+	} else if !strings.Contains(legend, "red de contenedores") {
+		t.Errorf("la leyenda debe explicar infra: %q", legend)
+	}
+
+	// The criticos tab hides the critic tag, and none of those ports is dev or
+	// infra, so there is nothing left to explain.
+	m.tab = tabCritical
+	if legend := m.legendLine(100); legend != "" {
+		t.Errorf("en la pestaña críticos la leyenda debe quedar vacía, obtuve %q", legend)
+	}
+
+	m.tab = tabAll
+	legend := m.legendLine(100)
+	for _, want := range []string{"desarrollo", "red de contenedores", "servicio del sistema"} {
+		if !strings.Contains(legend, want) {
+			t.Errorf("la leyenda de todos debe explicar %q: %q", want, legend)
+		}
+	}
+}

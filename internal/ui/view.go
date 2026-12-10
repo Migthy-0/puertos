@@ -55,9 +55,10 @@ var (
 	stGroup  = lipgloss.NewStyle().Bold(true).Foreground(colBandName)
 	stBand   = lipgloss.NewStyle().Foreground(colBandPath)
 	stLegend = lipgloss.NewStyle().Foreground(colLegend)
-	stDev    = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colDevBg)
-	stInfra  = lipgloss.NewStyle().Bold(true).Foreground(colInfraFg).Background(colInfraBg)
-	stCrit   = lipgloss.NewStyle().Bold(true).Foreground(colCritFg).Background(colCritBg)
+	// Tags are coloured text, not filled chips: calmer and easier to read.
+	stDev    = lipgloss.NewStyle().Bold(true).Foreground(colDevBg)
+	stInfra  = lipgloss.NewStyle().Bold(true).Foreground(colInfraBg)
+	stCrit   = lipgloss.NewStyle().Bold(true).Foreground(colCritBg)
 	stRoot   = lipgloss.NewStyle().Foreground(colWarn)
 	stDanger = lipgloss.NewStyle().Bold(true).Foreground(colDanger)
 	stMarker = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
@@ -94,7 +95,10 @@ func (m Model) View() string {
 		lines = append(lines, m.paint(stDanger.Render(truncate("! "+m.errMsg, inner)), inner))
 	}
 	lines = append(lines, m.listLines(inner)...)
-	lines = append(lines, m.paint("", inner), m.paint(m.rule(inner), inner), m.paint(m.footerLine(inner), inner))
+	if legend := m.legendLine(inner); legend != "" {
+		lines = append(lines, m.paint("", inner), m.paint(legend, inner))
+	}
+	lines = append(lines, m.paint(m.rule(inner), inner), m.paint(m.footerLine(inner), inner))
 	return m.fit(stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...)))
 }
 
@@ -245,9 +249,58 @@ func (m Model) tabsLine(inner int) string {
 	return padRight(truncate(b.String(), inner), inner)
 }
 
+// legendLine explains the tags, so the symbols mean something to anyone
+// reading the screen. It only mentions the tags that are actually visible.
+func (m Model) legendLine(inner int) string {
+	hide := m.hideTag()
+	seen := map[string]bool{}
+	for _, p := range m.visible() {
+		if p.IsDev && hide != "dev" {
+			seen["dev"] = true
+		}
+		if p.Risk == ports.RiskCritical && hide != "crítico" {
+			seen["crítico"] = true
+		}
+		if p.Risk == ports.RiskInfra && hide != "infra" {
+			seen["infra"] = true
+		}
+	}
+
+	var parts []string
+	if seen["dev"] {
+		parts = append(parts, stDev.Render("dev")+stLegend.Render(" desarrollo"))
+	}
+	if seen["infra"] {
+		parts = append(parts, stInfra.Render("infra")+stLegend.Render(" red de contenedores"))
+	}
+	if seen["crítico"] {
+		parts = append(parts, stCrit.Render("crítico")+stLegend.Render(" servicio del sistema"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return truncate("  "+strings.Join(parts, stLegend.Render("  ·  ")), inner)
+}
+
 func (m Model) footerLine(inner int) string {
 	keys := "⇥ pestañas · ↑↓ mover · enter matar · o abrir · r refrescar · / filtrar · q salir"
 	return stLegend.Render(padRight(truncate(keys, inner), inner))
+}
+
+// hideTag is the tag that would be redundant inside the active tab:
+// everything in the desarrollo tab is dev, everything in the críticos tab is
+// critical, and so on.
+func (m Model) hideTag() string {
+	switch m.tabIndex() {
+	case tabDev:
+		return "dev"
+	case tabCritical:
+		return "crítico"
+	case tabInfra:
+		return "infra"
+	default:
+		return ""
+	}
 }
 
 // listBudget is how many lines the list may use so the frame never overflows.
@@ -255,7 +308,7 @@ func (m Model) listBudget() int {
 	if m.height <= 0 {
 		return 60
 	}
-	chrome := 4 + 8 // border + padding, then header/rule/tabs/filter/blank/blank/rule/footer
+	chrome := 4 + 9 // border + padding, then header/rule/tabs/filter/blank/blank/legend/rule/footer
 	if m.errMsg != "" {
 		chrome++
 	}
@@ -283,17 +336,7 @@ func (m Model) listLines(inner int) []string {
 
 	selected := m.selectedIndex(len(visible))
 
-	// A tag that matches the active tab is redundant: everything in the
-	// desarrollo tab is dev, everything in the críticos tab is critical.
-	hideTag := ""
-	switch m.tabIndex() {
-	case tabDev:
-		hideTag = "dev"
-	case tabCritical:
-		hideTag = "crítico"
-	case tabInfra:
-		hideTag = "infra"
-	}
+	hideTag := m.hideTag()
 
 	// Split the visible ports into contiguous groups so each project renders
 	// as its own little table.
@@ -496,15 +539,24 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, hideTag
 		pid = fmt.Sprintf("%d", p.PID)
 	}
 
+	// On the mint selection the tag colours would drown, so they switch to the
+	// selection ink as well.
+	tagStyle := func(st lipgloss.Style) func(...string) string {
+		if selected {
+			return lipgloss.NewStyle().Bold(true).Foreground(colSelFg).Render
+		}
+		return st.Render
+	}
+
 	var tags []string
 	if p.IsDev && hideTag != "dev" {
-		tags = append(tags, stDev.Render("dev"))
+		tags = append(tags, tagStyle(stDev)("dev"))
 	}
 	if p.Risk == ports.RiskCritical && hideTag != "crítico" {
-		tags = append(tags, stCrit.Render("crítico"))
+		tags = append(tags, tagStyle(stCrit)("crítico"))
 	}
 	if p.Risk == ports.RiskInfra && hideTag != "infra" {
-		tags = append(tags, stInfra.Render("infra"))
+		tags = append(tags, tagStyle(stInfra)("infra"))
 	}
 	tagStr := strings.Join(tags, " ")
 
