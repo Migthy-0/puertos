@@ -82,7 +82,22 @@ func (m Model) View() string {
 	}
 	lines = append(lines, m.listLines(inner)...)
 	lines = append(lines, "", m.rule(inner), m.footerLine(inner))
-	return stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
+	return m.fit(stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...)))
+}
+
+// fit is a safety net: no line may ever escape the terminal width, whatever
+// the font does with our glyphs.
+func (m Model) fit(out string) string {
+	if m.width <= 0 {
+		return out
+	}
+	lines := strings.Split(out, "\n")
+	for i, line := range lines {
+		if visibleWidth(line) > m.width {
+			lines[i] = truncate(line, m.width)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // boxWidth is the total width of the rounded frame.
@@ -91,7 +106,7 @@ func (m Model) boxWidth() int {
 	if w <= 0 {
 		return defaultBoxWidth
 	}
-	w-- // leave a column of breathing room
+	w -= 2 // two columns of breathing room so the border never touches the edge
 	if w < minBoxWidth {
 		w = minBoxWidth
 	}
@@ -310,6 +325,17 @@ func groupHeader(p ports.Port, count int, inner int) string {
 	}
 
 	band := lipgloss.NewStyle().Background(colBand)
+
+	// Long project paths are not the point; the process name is. Cap the path
+	// so it never eats the whole band.
+	if pathLabel != "" {
+		maxPath := inner/2 - len(name) - 6
+		if maxPath < 12 {
+			maxPath = 12
+		}
+		pathLabel = truncate(pathLabel, maxPath)
+	}
+
 	left := band.Render(" ") + stGroup.Background(colBand).Render("▸ "+name)
 	if pathLabel != "" {
 		left += band.Render("  ") + stBand.Background(colBand).Render(pathLabel)
@@ -432,7 +458,12 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 			b.WriteString(filler)
 		}
 	}
-	return b.String()
+	out := b.String()
+	if total > inner {
+		// Extremely narrow terminals: never let a row break the frame.
+		return truncate(out, inner)
+	}
+	return out
 }
 
 func (m Model) confirmView() string {
@@ -502,9 +533,9 @@ func (m Model) confirmView() string {
 	)
 	box := stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 	if m.width > 0 && m.height > 0 {
-		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
+		return m.fit(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box))
 	}
-	return box
+	return m.fit(box)
 }
 
 func processLabel(p ports.Port) string {

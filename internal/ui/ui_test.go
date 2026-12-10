@@ -182,4 +182,34 @@ func TestFrameFitsTerminalWidth(t *testing.T) {
 			t.Errorf("línea %d mide %d columnas, esperaba %d", i, w, want)
 		}
 	}
+	if want > 78 {
+		t.Errorf("la caja mide %d en una terminal de 80: no deja margen", want)
+	}
+}
+
+func TestLongCommandAndPathAreTruncated(t *testing.T) {
+	long := "/usr/bin/algo --una-bandera-muy-larga --otra-bandera-mas-larga-todavia --y-otra-mas --sigue-sigue-sigue"
+	m := New()
+	m.all = []ports.Port{{
+		Port: 9999, Protocol: "tcp", PID: 42, Process: "algo",
+		Command: long, Cwd: "/home/x/un/proyecto/con/un/nombre/larguisimo/y/mas/adentro", IsMine: true,
+	}}
+	m.lastRefresh = time.Now()
+
+	for _, width := range []int{46, 50, 56, 70, 90, 130} {
+		m.width = width
+		view := m.View()
+
+		for i, line := range strings.Split(view, "\n") {
+			if w := visibleWidth(line); w > width {
+				t.Errorf("ancho %d: la línea %d mide %d", width, i, w)
+			}
+		}
+		if !strings.Contains(view, "…") {
+			t.Errorf("ancho %d: no se acortó nada con puntos suspensivos", width)
+		}
+		if strings.Contains(view, long) {
+			t.Errorf("ancho %d: el comando completo no debería caber", width)
+		}
+	}
 }
