@@ -1,0 +1,751 @@
+---
+// Página única de la app: la vista Material You.
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>puertos</title>
+    <link rel="icon" href="data:," />
+    <style is:global>
+      :root {
+        --md-primary: #6750a4;
+        --md-on-primary: #ffffff;
+        --md-primary-container: #eaddff;
+        --md-on-primary-container: #21005d;
+        --md-secondary-container: #e8def8;
+        --md-on-secondary-container: #1d192b;
+        --md-surface: #fef7ff;
+        --md-surface-container-low: #f7f2fa;
+        --md-surface-container: #f3edf7;
+        --md-surface-container-high: #ece6f0;
+        --md-on-surface: #1d1b20;
+        --md-on-surface-variant: #49454f;
+        --md-outline: #79747e;
+        --md-outline-variant: #cac4d0;
+        --md-error: #b3261e;
+        --md-on-error: #ffffff;
+        --md-error-container: #f9dedc;
+        --md-on-error-container: #410e0b;
+        --md-inverse-surface: #322f35;
+        --md-inverse-on-surface: #f5eff7;
+        --md-shadow: rgba(0, 0, 0, 0.14);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --md-primary: #d0bcff;
+          --md-on-primary: #381e72;
+          --md-primary-container: #4f378b;
+          --md-on-primary-container: #eaddff;
+          --md-secondary-container: #4a4458;
+          --md-on-secondary-container: #e8def8;
+          --md-surface: #141218;
+          --md-surface-container-low: #1d1b20;
+          --md-surface-container: #211f26;
+          --md-surface-container-high: #2b2930;
+          --md-on-surface: #e6e0e9;
+          --md-on-surface-variant: #cac4d0;
+          --md-outline: #938f99;
+          --md-outline-variant: #49454f;
+          --md-error: #f2b8b5;
+          --md-on-error: #601410;
+          --md-error-container: #8c1d18;
+          --md-on-error-container: #f9dedc;
+          --md-inverse-surface: #e6e0e9;
+          --md-inverse-on-surface: #322f35;
+          --md-shadow: rgba(0, 0, 0, 0.5);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: system-ui, "Segoe UI", Roboto, Cantarell, sans-serif;
+        background: var(--md-surface);
+        color: var(--md-on-surface);
+        line-height: 1.5;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px 24px;
+        background: var(--md-surface-container);
+        box-shadow: 0 1px 3px var(--md-shadow);
+      }
+
+      .topbar h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        letter-spacing: 0;
+      }
+
+      .topbar .subtitle {
+        margin: 2px 0 0;
+        color: var(--md-on-surface-variant);
+        font-size: 0.9rem;
+      }
+
+      .search-area {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 20px 24px 0;
+      }
+
+      .search-field input {
+        width: 100%;
+        padding: 14px 20px;
+        font-size: 1rem;
+        color: var(--md-on-surface);
+        background: var(--md-surface-container-high);
+        border: 1px solid transparent;
+        border-radius: 28px;
+        outline: none;
+      }
+
+      .search-field input:focus {
+        border-color: var(--md-primary);
+      }
+
+      .chips {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .chip {
+        padding: 8px 16px;
+        font-size: 0.9rem;
+        color: var(--md-on-surface-variant);
+        background: transparent;
+        border: 1px solid var(--md-outline);
+        border-radius: 999px;
+        cursor: pointer;
+      }
+
+      .chip.active {
+        color: var(--md-on-secondary-container);
+        background: var(--md-secondary-container);
+        border-color: transparent;
+      }
+
+      .last-refresh {
+        max-width: 960px;
+        margin: 18px auto 0;
+        padding: 0 24px;
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--md-primary);
+        text-align: center;
+      }
+
+      .list {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 16px 24px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .empty {
+        color: var(--md-on-surface-variant);
+        text-align: center;
+        padding: 32px 0;
+      }
+
+      .card {
+        background: var(--md-surface-container);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 1px 2px var(--md-shadow);
+      }
+
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        background: var(--md-surface-container-high);
+      }
+
+      .card-head > div {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .card-title {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 700;
+        word-break: break-all;
+      }
+
+      .open-path {
+        flex-shrink: 0;
+        padding: 0;
+        font-size: 0.85rem;
+        color: var(--md-primary);
+        background: none;
+        border: none;
+        border-bottom: 1px dotted var(--md-primary);
+        cursor: pointer;
+      }
+
+      .count {
+        flex-shrink: 0;
+        padding: 2px 10px;
+        font-size: 0.8rem;
+        color: var(--md-on-primary-container);
+        background: var(--md-primary-container);
+        border-radius: 999px;
+      }
+
+      .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 18px;
+        border-top: 1px solid var(--md-outline-variant);
+      }
+
+      .row:first-child {
+        border-top: none;
+      }
+
+      .port-chip {
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: 72px;
+        padding: 6px 10px;
+        color: var(--md-on-primary-container);
+        background: var(--md-primary-container);
+        border-radius: 12px;
+      }
+
+      .port-chip strong {
+        font-size: 1.1rem;
+        line-height: 1.2;
+      }
+
+      .port-chip span {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      .info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .process {
+        font-weight: 600;
+      }
+
+      .command {
+        color: var(--md-on-surface-variant);
+        font-size: 0.82rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tags {
+        flex-shrink: 0;
+        display: flex;
+        gap: 6px;
+      }
+
+      .badge {
+        padding: 3px 10px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        border-radius: 999px;
+      }
+
+      .badge.dev {
+        color: #0b3d2e;
+        background: #a6f0d2;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .badge.dev {
+          color: #b6f2da;
+          background: #134e3d;
+        }
+      }
+
+      .badge.pid {
+        color: var(--md-on-surface-variant);
+        background: var(--md-surface-container-low);
+        border: 1px solid var(--md-outline-variant);
+      }
+
+      .actions {
+        flex-shrink: 0;
+      }
+
+      .btn {
+        padding: 10px 18px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        border: none;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+
+      .btn.filled {
+        color: var(--md-on-primary);
+        background: var(--md-primary);
+      }
+
+      .btn.text {
+        color: var(--md-primary);
+        background: transparent;
+      }
+
+      .btn.danger {
+        color: var(--md-on-error);
+        background: var(--md-error);
+      }
+
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .dialog {
+        width: min(440px, calc(100vw - 32px));
+        padding: 24px;
+        color: var(--md-on-surface);
+        background: var(--md-surface-container-high);
+        border: none;
+        border-radius: 28px;
+        box-shadow: 0 8px 24px var(--md-shadow);
+      }
+
+      .dialog::backdrop {
+        background: rgba(0, 0, 0, 0.4);
+      }
+
+      .dialog h2 {
+        margin: 0 0 16px;
+        font-size: 1.2rem;
+      }
+
+      .kv {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        margin: 8px 0;
+        font-size: 0.95rem;
+      }
+
+      .kv span {
+        color: var(--md-on-surface-variant);
+      }
+
+      .kv code {
+        word-break: break-all;
+        text-align: right;
+      }
+
+      .warning {
+        margin-top: 16px;
+        padding: 12px 14px;
+        color: var(--md-on-error-container);
+        background: var(--md-error-container);
+        border-radius: 12px;
+        font-size: 0.9rem;
+      }
+
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 20px;
+      }
+
+      .error {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        max-width: min(560px, calc(100vw - 32px));
+        padding: 14px 20px;
+        color: var(--md-on-error-container);
+        background: var(--md-error-container);
+        border-radius: 16px;
+        box-shadow: 0 4px 12px var(--md-shadow);
+        font-size: 0.95rem;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      @media (max-width: 560px) {
+        .row {
+          flex-wrap: wrap;
+        }
+        .tags {
+          margin-left: 86px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>puertos</h1>
+        <p class="subtitle">¿Qué está escuchando en tu computadora?</p>
+      </div>
+      <button id="refresh" class="btn filled" type="button">Refrescar</button>
+    </header>
+
+    <section class="search-area">
+      <div class="search-field">
+        <input
+          id="search"
+          type="search"
+          placeholder="Buscar puerto, proceso o proyecto…"
+          autocomplete="off"
+        />
+      </div>
+      <div class="chips">
+        <button class="chip active" data-filter="all" type="button">Todos</button>
+        <button class="chip" data-filter="dev" type="button">Solo desarrollo</button>
+      </div>
+    </section>
+
+    <p id="last-refresh" class="last-refresh">Aún no has refrescado</p>
+
+    <main id="list" class="list" aria-live="polite">
+      <p class="empty">Cargando puertos…</p>
+    </main>
+
+    <div id="error" class="error" hidden></div>
+
+    <dialog id="kill-dialog" class="dialog">
+      <h2>¿Matar este proceso?</h2>
+      <div id="dialog-body" class="dialog-body"></div>
+      <div id="dialog-warning" class="warning" hidden></div>
+      <div class="dialog-actions">
+        <button id="cancel-kill" class="btn text" type="button">Cancelar</button>
+        <button id="confirm-kill" class="btn danger" type="button">Sí, matar</button>
+      </div>
+    </dialog>
+
+    <script>
+      interface Port {
+        port: number;
+        protocol: string;
+        pid: number;
+        process: string;
+        command: string;
+        cwd: string;
+        isDev: boolean;
+        isSystem: boolean;
+        isMine: boolean;
+      }
+
+      const listEl = document.getElementById('list') as HTMLElement;
+      const searchEl = document.getElementById('search') as HTMLInputElement;
+      const refreshEl = document.getElementById('refresh') as HTMLButtonElement;
+      const lastRefreshEl = document.getElementById('last-refresh') as HTMLElement;
+      const errorEl = document.getElementById('error') as HTMLElement;
+      const dialogEl = document.getElementById('kill-dialog') as HTMLDialogElement;
+      const dialogBodyEl = document.getElementById('dialog-body') as HTMLElement;
+      const dialogWarningEl = document.getElementById('dialog-warning') as HTMLElement;
+      const confirmKillEl = document.getElementById('confirm-kill') as HTMLButtonElement;
+      const cancelKillEl = document.getElementById('cancel-kill') as HTMLButtonElement;
+
+      let ports: Port[] = [];
+      let lastRefreshAt: number | null = null;
+      let activeFilter: 'all' | 'dev' = 'all';
+      let pendingKill: Port | null = null;
+
+      function esc(s: string): string {
+        return s.replace(/[&<>"']/g, (c) =>
+          ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
+        );
+      }
+
+      async function fetchPorts(): Promise<void> {
+        try {
+          const res = await fetch('/api/ports');
+          if (!res.ok) {
+            const data = await res.json().catch(() => null);
+            throw new Error(data?.error ?? `Error ${res.status}`);
+          }
+          ports = await res.json();
+          lastRefreshAt = Date.now();
+          hideError();
+        } catch (err) {
+          showError(err instanceof Error ? err.message : 'No se pudo obtener la lista');
+        }
+        render();
+        tickRefreshLabel();
+      }
+
+      function render(): void {
+        const query = searchEl.value.trim().toLowerCase();
+        const filtered = ports.filter((p) => {
+          if (activeFilter === 'dev' && !p.isDev) return false;
+          if (!query) return true;
+          return (
+            String(p.port).includes(query) ||
+            p.process.toLowerCase().includes(query) ||
+            p.cwd.toLowerCase().includes(query) ||
+            p.protocol.toLowerCase().includes(query)
+          );
+        });
+
+        const groups = new Map<string, Port[]>();
+        for (const p of filtered) {
+          const key = p.cwd || '';
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key)!.push(p);
+        }
+
+        if (groups.size === 0) {
+          listEl.innerHTML = '<p class="empty">No hay puertos que coincidan.</p>';
+          return;
+        }
+
+        const sorted = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+        listEl.innerHTML = '';
+        for (const [cwd, groupPorts] of sorted) {
+          listEl.append(buildCard(cwd, groupPorts));
+        }
+      }
+
+      function buildCard(cwd: string, groupPorts: Port[]): HTMLElement {
+        const card = document.createElement('section');
+        card.className = 'card';
+
+        const head = document.createElement('div');
+        head.className = 'card-head';
+
+        const titleWrap = document.createElement('div');
+        const title = document.createElement('h2');
+        title.className = 'card-title';
+        title.textContent = cwd || 'Sin directorio identificado';
+        titleWrap.append(title);
+
+        if (cwd) {
+          const openBtn = document.createElement('button');
+          openBtn.className = 'open-path';
+          openBtn.type = 'button';
+          openBtn.dataset.action = 'open';
+          openBtn.dataset.path = cwd;
+          openBtn.textContent = 'abrir carpeta';
+          titleWrap.append(openBtn);
+        }
+        head.append(titleWrap);
+
+        const count = document.createElement('span');
+        count.className = 'count';
+        count.textContent = String(groupPorts.length);
+        head.append(count);
+
+        const rows = document.createElement('ul');
+        rows.className = 'rows';
+        for (const p of groupPorts) {
+          rows.append(buildRow(p));
+        }
+
+        card.append(head, rows);
+        return card;
+      }
+
+      function buildRow(p: Port): HTMLElement {
+        const li = document.createElement('li');
+        li.className = 'row';
+
+        const chip = document.createElement('span');
+        chip.className = 'port-chip';
+        chip.innerHTML = `<strong>${p.port}</strong><span>${esc(p.protocol)}</span>`;
+        li.append(chip);
+
+        const info = document.createElement('div');
+        info.className = 'info';
+        const name = document.createElement('div');
+        name.className = 'process';
+        name.textContent = p.process || '(sin permiso para verlo)';
+        info.append(name);
+        if (p.command) {
+          const cmd = document.createElement('div');
+          cmd.className = 'command';
+          cmd.textContent = p.command;
+          cmd.title = p.command;
+          info.append(cmd);
+        }
+        li.append(info);
+
+        const tags = document.createElement('div');
+        tags.className = 'tags';
+        if (p.isDev) {
+          const dev = document.createElement('span');
+          dev.className = 'badge dev';
+          dev.textContent = 'dev';
+          tags.append(dev);
+        }
+        if (p.pid > 0) {
+          const pidBadge = document.createElement('span');
+          pidBadge.className = 'badge pid';
+          pidBadge.textContent = `PID ${p.pid}`;
+          tags.append(pidBadge);
+        }
+        li.append(tags);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const killBtn = document.createElement('button');
+        killBtn.className = 'btn danger';
+        killBtn.type = 'button';
+        killBtn.dataset.action = 'kill';
+        killBtn.dataset.pid = String(p.pid);
+        killBtn.textContent = 'Detener';
+        killBtn.disabled = p.pid <= 0;
+        actions.append(killBtn);
+        li.append(actions);
+
+        return li;
+      }
+
+      function openKillDialog(p: Port): void {
+        pendingKill = p;
+        dialogBodyEl.innerHTML = `
+          <div class="kv"><span>Proceso</span><strong>${esc(p.process || 'desconocido')}</strong></div>
+          <div class="kv"><span>PID</span><strong>${p.pid}</strong></div>
+          <div class="kv"><span>Puerto</span><strong>${p.port} · ${esc(p.protocol)}</strong></div>
+          ${p.command ? `<div class="kv"><span>Comando</span><code>${esc(p.command)}</code></div>` : ''}
+        `;
+
+        if (!p.isMine || p.isSystem) {
+          const who = p.isSystem ? 'del sistema' : 'de otro usuario';
+          dialogWarningEl.hidden = false;
+          dialogWarningEl.textContent = `⚠️ Advertencia: este proceso es ${who}. Matarlo puede afectar tu sistema.`;
+        } else {
+          dialogWarningEl.hidden = true;
+        }
+        dialogEl.showModal();
+      }
+
+      async function openPath(path: string): Promise<void> {
+        try {
+          const res = await fetch('/api/open', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path }),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(data?.error ?? `Error ${res.status}`);
+        } catch (err) {
+          showError(err instanceof Error ? err.message : 'No se pudo abrir la carpeta');
+        }
+      }
+
+      function formatAgo(ms: number): string {
+        const total = Math.max(0, Math.floor(ms / 1000));
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return m === 0 ? `${s}s` : `${m}m ${s}s`;
+      }
+
+      function tickRefreshLabel(): void {
+        if (lastRefreshAt === null) {
+          lastRefreshEl.textContent = 'Aún no has refrescado';
+          return;
+        }
+        lastRefreshEl.textContent = `Último refresco hace: ${formatAgo(Date.now() - lastRefreshAt)}`;
+      }
+
+      function showError(msg: string): void {
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+        setTimeout(() => {
+          if (errorEl.textContent === msg) errorEl.hidden = true;
+        }, 8000);
+      }
+
+      function hideError(): void {
+        errorEl.hidden = true;
+        errorEl.textContent = '';
+      }
+
+      listEl.addEventListener('click', (e) => {
+        const target = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+        if (!target) return;
+        if (target.dataset.action === 'kill') {
+          const p = ports.find((x) => x.pid === Number(target.dataset.pid));
+          if (p) openKillDialog(p);
+        } else if (target.dataset.action === 'open') {
+          openPath(target.dataset.path!);
+        }
+      });
+
+      searchEl.addEventListener('input', render);
+
+      document.querySelectorAll('.chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          activeFilter = (chip as HTMLElement).dataset.filter as 'all' | 'dev';
+          document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === chip));
+          render();
+        });
+      });
+
+      refreshEl.addEventListener('click', fetchPorts);
+
+      cancelKillEl.addEventListener('click', () => dialogEl.close());
+
+      confirmKillEl.addEventListener('click', async () => {
+        if (!pendingKill) return;
+        const pid = pendingKill.pid;
+        try {
+          const res = await fetch('/api/kill', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pid }),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(data?.error ?? `Error ${res.status}`);
+          dialogEl.close();
+          await fetchPorts();
+        } catch (err) {
+          showError(err instanceof Error ? err.message : 'No se pudo matar el proceso');
+          dialogEl.close();
+        }
+      });
+
+      setInterval(tickRefreshLabel, 1000);
+
+      fetchPorts();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+# Build artifacts
+/puertos
+internal/server/dist/
+
+# Node / Astro
+web/node_modules/
+web/.astro/
+web/.vite/
+
+# Editor / OS
+*.log
+.DS_Store
+
+# Antigravity local state
+.atl/
