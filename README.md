@@ -11,6 +11,8 @@ A terminal app (TUI) that answers *"what is listening on my machine, and where d
 ## Features
 
 - Lists every listening socket as a table: port, protocol, PID, process, full command and working directory (cwd).
+- Filter tabs with live counts: `todos`, `desarrollo`, `críticos`, `infra`.
+- Each project renders as its own table under a header band, with zebra-striped rows (two alternating colours) so the eye follows a line across the columns.
 - Groups entries by project (cwd) and highlights dev ports (4321, 3000, 5173, 1433).
 - Flags risky targets with evidence, not guesses: `crítico` when the process is root-owned or runs under `/system.slice` (DNS, printing, NTP, SSH), and `infra` when it is container networking (pasta, slirp4netns, rootlessport). The confirmation dialog names the systemd unit and the real consequence.
 - Filter by port, process or project; toggle "dev only".
@@ -21,11 +23,12 @@ A terminal app (TUI) that answers *"what is listening on my machine, and where d
 ## Keys
 
 - `↑`/`↓` or `j`/`k`: move
+- `tab` / `shift+tab` or `1`-`4`: switch filter tab
 - `enter`: kill selected (opens confirmation)
 - `o`: open the selected project's folder
 - `r`: refresh
-- `/`: filter, `esc`: clear / close filter
-- `d`: toggle "dev only"
+- `/`: filter inside the active tab, `esc`: clear / close filter
+- `d`: jump to the `desarrollo` tab
 - `q`: quit
 
 ## Build & run

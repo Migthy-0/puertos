@@ -21,13 +21,35 @@ const (
 	viewConfirm
 )
 
+// Tab indexes, in the same order as the tabs slice.
+const (
+	tabAll = iota
+	tabDev
+	tabCritical
+	tabInfra
+)
+
+// tabDef is a filter tab: a label shown in the tab bar and the predicate it
+// applies to every port.
+type tabDef struct {
+	label string
+	match func(ports.Port) bool
+}
+
+var tabs = []tabDef{
+	{"todos", func(ports.Port) bool { return true }},
+	{"desarrollo", func(p ports.Port) bool { return p.IsDev }},
+	{"críticos", func(p ports.Port) bool { return p.Risk == ports.RiskCritical }},
+	{"infra", func(p ports.Port) bool { return p.Risk == ports.RiskInfra }},
+}
+
 // Model holds the TUI state.
 type Model struct {
 	all      []ports.Port
 	selected int
 	filter   textinput.Model
 	filterOn bool
-	devOnly  bool
+	tab      int
 
 	screen      screen
 	confirmPort ports.Port
@@ -133,8 +155,19 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.loading = true
 			return m, loadPorts
 		case "d":
-			m.devOnly = !m.devOnly
+			m.tab = tabDev
 			m.selected = 0
+		case "tab":
+			m.tab = (m.tabIndex() + 1) % len(tabs)
+			m.selected = 0
+		case "shift+tab":
+			m.tab = (m.tabIndex() - 1 + len(tabs)) % len(tabs)
+			m.selected = 0
+		case "1", "2", "3", "4":
+			if n := int(key.String()[0] - '1'); n < len(tabs) {
+				m.tab = n
+				m.selected = 0
+			}
 		case "esc":
 			m.filter.SetValue("")
 			m.selected = 0
@@ -156,13 +189,14 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// visible returns the ports that pass the current filter and devOnly flag,
-// sorted so that ports sharing a project folder stay contiguous.
+// visible returns the ports that pass the current tab, filter and devOnly
+// flag, sorted so that ports sharing a project folder stay contiguous.
 func (m Model) visible() []ports.Port {
 	query := strings.ToLower(strings.TrimSpace(m.filter.Value()))
+	tab := tabs[m.tabIndex()]
 	out := make([]ports.Port, 0, len(m.all))
 	for _, p := range m.all {
-		if m.devOnly && !p.IsDev {
+		if !tab.match(p) {
 			continue
 		}
 		if query != "" && !matchPort(p, query) {
@@ -197,6 +231,25 @@ func (m Model) visible() []ports.Port {
 		return out[i].Protocol < out[j].Protocol
 	})
 	return out
+}
+
+// tabIndex keeps the active tab inside the slice bounds.
+func (m Model) tabIndex() int {
+	return clamp(m.tab, 0, len(tabs)-1)
+}
+
+// tabCount is how many ports belong to a tab, ignoring the text filter.
+func (m Model) tabCount(index int) int {
+	if index < 0 || index >= len(tabs) {
+		return 0
+	}
+	count := 0
+	for _, p := range m.all {
+		if tabs[index].match(p) {
+			count++
+		}
+	}
+	return count
 }
 
 // homeDir is the current user's home directory.

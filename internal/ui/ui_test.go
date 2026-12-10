@@ -40,18 +40,56 @@ func TestVisibleFiltersByQuery(t *testing.T) {
 func TestVisibleDevOnly(t *testing.T) {
 	m := New()
 	m.all = sample()
-	m.devOnly = true
+	m.tab = tabDev
 	got := m.visible()
 	if len(got) != 2 {
-		t.Fatalf("devOnly: esperaba 2, obtuve %d", len(got))
+		t.Fatalf("pestaña desarrollo: esperaba 2, obtuve %d", len(got))
 	}
 	for _, p := range got {
 		if !p.IsDev {
-			t.Errorf("devOnly incluyó un puerto no-dev: %+v", p)
+			t.Errorf("la pestaña desarrollo incluyó un puerto no-dev: %+v", p)
 		}
 	}
 }
 
+func TestTabsFilterByRisk(t *testing.T) {
+	m := New()
+	m.all = sample()
+
+	m.tab = tabCritical
+	for _, p := range m.visible() {
+		if p.Risk != ports.RiskCritical {
+			t.Errorf("pestaña críticos incluyó %+v", p)
+		}
+	}
+	if got := len(m.visible()); got != 2 {
+		t.Errorf("pestaña críticos: esperaba 2, obtuve %d", got)
+	}
+
+	m.tab = tabInfra
+	if got := len(m.visible()); got != 1 {
+		t.Errorf("pestaña infra: esperaba 1, obtuve %d", got)
+	}
+
+	// Counts ignore the text filter so the tab bar stays stable.
+	m.filter.SetValue("4321")
+	if got := m.tabCount(tabAll); got != 4 {
+		t.Errorf("tabCount(todos) = %d, esperaba 4", got)
+	}
+}
+
+func TestZebraStripesAlternate(t *testing.T) {
+	// Two colors, alternating: 0,1,0,1…
+	if stripeFor(0) == stripeFor(1) {
+		t.Error("los renglones 0 y 1 deberían tener colores distintos")
+	}
+	if stripeFor(0) != stripeFor(2) {
+		t.Error("los renglones 0 y 2 deberían repetir el color")
+	}
+	if stripeFor(1) != stripeFor(3) {
+		t.Error("los renglones 1 y 3 deberían repetir el color")
+	}
+}
 func TestViewRenders(t *testing.T) {
 	m := New()
 	m.all = sample()

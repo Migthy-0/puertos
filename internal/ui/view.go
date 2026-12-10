@@ -26,6 +26,11 @@ var (
 	colWarn   = lipgloss.Color("214")
 	colDanger = lipgloss.Color("203")
 
+	// Zebra stripes and the group header band adapt to light and dark themes.
+	colStripeA = lipgloss.AdaptiveColor{Light: "254", Dark: "235"}
+	colStripeB = lipgloss.AdaptiveColor{Light: "252", Dark: "237"}
+	colBand    = lipgloss.AdaptiveColor{Light: "249", Dark: "238"}
+
 	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stSub    = lipgloss.NewStyle().Foreground(colDim)
 	stDim    = lipgloss.NewStyle().Foreground(colDim)
@@ -38,6 +43,7 @@ var (
 	stMarker = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stCrit   = lipgloss.NewStyle().Bold(true).Foreground(colSelFg).Background(colDanger)
 	stInfra  = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colWarn)
+	stTab    = lipgloss.NewStyle().Bold(true).Foreground(colSelFg).Background(colSelBg)
 
 	stFrame = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -60,6 +66,7 @@ func (m Model) View() string {
 	lines := []string{
 		m.headerLine(inner),
 		m.rule(inner),
+		m.tabsLine(inner),
 		m.filterLine(inner),
 		"",
 	}
@@ -132,20 +139,32 @@ func (m Model) filterLine(inner int) string {
 	if m.filterOn || m.filter.Value() != "" {
 		left = m.filter.View()
 	} else {
-		left = stFaint.Render("/  filtrar por puerto, proceso o proyecto")
-	}
-
-	if m.devOnly {
-		pill := stDev.Render(" solo dev ")
-		if gap := inner - visibleWidth(left) - visibleWidth(pill); gap >= 1 {
-			return left + strings.Repeat(" ", gap) + pill
-		}
+		left = stFaint.Render("/  filtrar dentro de esta pestaña")
 	}
 	return padRight(truncate(left, inner), inner)
 }
 
+// tabsLine renders the filter tabs with their item counts.
+func (m Model) tabsLine(inner int) string {
+	var b strings.Builder
+	for i, tab := range tabs {
+		label := fmt.Sprintf("%s %d", tab.label, m.tabCount(i))
+		if i == m.tab {
+			b.WriteString(stTab.Render(" " + label + " "))
+		} else {
+			b.WriteString(" ")
+			b.WriteString(stFaint.Render(label))
+			b.WriteString(" ")
+		}
+		if i < len(tabs)-1 {
+			b.WriteString(" ")
+		}
+	}
+	return padRight(truncate(b.String(), inner), inner)
+}
+
 func (m Model) footerLine(inner int) string {
-	keys := "↑↓ mover · enter matar · o abrir carpeta · r refrescar · / filtrar · d solo dev · q salir"
+	keys := "⇥ pestañas · ↑↓ mover · enter matar · o abrir · r refrescar · / filtrar · q salir"
 	return stFaint.Render(padRight(truncate(keys, inner), inner))
 }
 
@@ -154,7 +173,7 @@ func (m Model) listBudget() int {
 	if m.height <= 0 {
 		return 60
 	}
-	chrome := 4 + 7 // border + vertical padding, then header/rule/filter/blank/blank/rule/footer
+	chrome := 4 + 8 // border + padding, then header/rule/tabs/filter/blank/blank/rule/footer
 	if m.errMsg != "" {
 		chrome++
 	}
@@ -182,19 +201,34 @@ func (m Model) listLines(inner int) []string {
 
 	selected := m.selectedIndex(len(visible))
 
-	var all []displayLine
-	all = append(all, displayLine{text: tableHeader(inner), index: -1}, displayLine{text: "", index: -1})
-	lastKey := "\x00none"
+	// Split the visible ports into contiguous groups so each project renders
+	// as its own little table.
+	type portGroup struct {
+		key   string
+		first int // index in visible of its first port
+		ports []ports.Port
+	}
+	var groups []portGroup
 	for i, p := range visible {
 		key := groupKey(p)
-		if key != lastKey {
-			if lastKey != "\x00none" {
-				all = append(all, displayLine{text: "", index: -1})
-			}
-			all = append(all, displayLine{text: groupHeader(p, inner), index: -1})
-			lastKey = key
+		if len(groups) == 0 || groups[len(groups)-1].key != key {
+			groups = append(groups, portGroup{key: key, first: i})
 		}
-		all = append(all, displayLine{text: dataRow(p, i == selected, inner), index: i})
+		g := &groups[len(groups)-1]
+		g.ports = append(g.ports, p)
+	}
+
+	var all []displayLine
+	all = append(all, displayLine{text: tableHeader(inner), index: -1}, displayLine{text: "", index: -1})
+	for gi, g := range groups {
+		if gi > 0 {
+			all = append(all, displayLine{text: "", index: -1})
+		}
+		all = append(all, displayLine{text: groupHeader(g.ports[0], len(g.ports), inner), index: -1})
+		for j, p := range g.ports {
+			index := g.first + j
+			all = append(all, displayLine{text: dataRow(p, index == selected, stripeFor(j), inner), index: index})
+		}
 	}
 
 	offset := 0
@@ -228,6 +262,15 @@ func (m Model) listLines(inner int) []string {
 	return out
 }
 
+// stripeFor alternates the row background inside a project table so the eye
+// can follow one line across the columns.
+func stripeFor(rowInGroup int) lipgloss.TerminalColor {
+	if rowInGroup%2 == 1 {
+		return colStripeB
+	}
+	return colStripeA
+}
+
 // tableHeader is the single column legend shown above the list.
 func tableHeader(inner int) string {
 	processW, commandW, tagsW := columnWidths(inner)
@@ -241,7 +284,8 @@ func tableHeader(inner int) string {
 	return stFaint.Render(padRight(truncate(line, inner), inner))
 }
 
-func groupHeader(p ports.Port, inner int) string {
+// groupHeader is the title band of a project table: name, path and count.
+func groupHeader(p ports.Port, count int, inner int) string {
 	key := groupKey(p)
 	name := "sin proyecto"
 	pathLabel := ""
@@ -258,11 +302,20 @@ func groupHeader(p ports.Port, inner int) string {
 		}
 	}
 
-	head := stGroup.Render("▸ " + name)
+	band := lipgloss.NewStyle().Background(colBand)
+	left := band.Render(" ") + stGroup.Background(colBand).Render("▸ "+name)
 	if pathLabel != "" {
-		head += "  " + stFaint.Render(pathLabel)
+		left += band.Render("  ") + stFaint.Background(colBand).Render(pathLabel)
 	}
-	return padRight(truncate(head, inner), inner)
+
+	badge := fmt.Sprintf("%d ", count)
+	gap := inner - visibleWidth(left) - visibleWidth(badge)
+	if gap < 0 {
+		gap = 0
+		left = truncate(left, inner-visibleWidth(badge))
+	}
+	out := left + band.Render(strings.Repeat(" ", gap)) + stFaint.Background(colBand).Render(badge)
+	return padRight(out, inner)
 }
 
 type segment struct {
@@ -297,11 +350,14 @@ func columnWidths(inner int) (processW, commandW, tagsW int) {
 	return processW, commandW, tagsW
 }
 
-func dataRow(p ports.Port, selected bool, inner int) string {
+func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner int) string {
 	processW, commandW, tagsW := columnWidths(inner)
 
+	// The selected row keeps its own highlight; the rest alternate stripes.
+	bg := stripe
 	base := lipgloss.NewStyle()
 	if selected {
+		bg = colSelBg
 		base = lipgloss.NewStyle().Foreground(colSelFg)
 	}
 
@@ -355,16 +411,16 @@ func dataRow(p ports.Port, selected bool, inner int) string {
 	total := 0
 	for _, s := range segs {
 		st := s.style
-		if selected {
-			st = st.Background(colSelBg)
+		if bg != nil {
+			st = st.Background(bg)
 		}
 		b.WriteString(st.Render(s.text))
 		total += visibleWidth(s.text)
 	}
 	if total < inner {
 		filler := strings.Repeat(" ", inner-total)
-		if selected {
-			b.WriteString(base.Background(colSelBg).Render(filler))
+		if bg != nil {
+			b.WriteString(lipgloss.NewStyle().Background(bg).Render(filler))
 		} else {
 			b.WriteString(filler)
 		}
