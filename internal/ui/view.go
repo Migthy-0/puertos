@@ -98,7 +98,7 @@ func (m Model) View() string {
 	return m.fit(stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...)))
 }
 
-// paintAll paints every line with the paper background.
+// paintAll paints every line with the box background.
 func (m Model) paintAll(lines []string, inner int) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
@@ -107,12 +107,42 @@ func (m Model) paintAll(lines []string, inner int) []string {
 	return out
 }
 
-// paint fills a line to the inner width with the paper background, so the box
-// looks solid instead of letting the terminal background show through.
+// paint fills a line to the inner width with the box background so the box
+// looks solid instead of letting the desktop show through.
 func (m Model) paint(line string, inner int) string {
-	return lipgloss.NewStyle().
-		Background(colSurface).
-		Render(padRight(line, inner))
+	return resumeBG(lipgloss.NewStyle().Background(colSurface).Render(padRight(line, inner)), colSurface)
+}
+
+// bgSeq is the escape sequence that turns a background colour on, built by
+// the renderer itself so it matches the terminal's real colour profile.
+var bgCache = map[lipgloss.TerminalColor]string{}
+
+func bgSeq(c lipgloss.TerminalColor) string {
+	if seq, ok := bgCache[c]; ok {
+		return seq
+	}
+	// Render a marker character and keep everything emitted before it.
+	probe := lipgloss.NewStyle().Background(c).Render("\x01")
+	seq := ""
+	if i := strings.IndexByte(probe, 1); i > 0 {
+		seq = probe[:i]
+	}
+	bgCache[c] = seq
+	return seq
+}
+
+// resumeBG re-asserts a background colour after every reset inside s.
+//
+// Every styled segment ends with a reset that also clears the background, so
+// the spaces between segments would otherwise show whatever is behind the
+// terminal (a wallpaper, for instance) and the box would look painted in
+// patches.
+func resumeBG(s string, c lipgloss.TerminalColor) string {
+	seq := bgSeq(c)
+	if seq == "" || !strings.Contains(s, "\x1b[0m") {
+		return s
+	}
+	return strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+seq)
 }
 
 // fit is a safety net: no line may ever escape the terminal width, whatever
@@ -381,7 +411,7 @@ func groupHeader(p ports.Port, count int, inner int) string {
 		left = truncate(left, inner-visibleWidth(badge))
 	}
 	out := left + band.Render(strings.Repeat(" ", gap)) + stBand.Background(colBand).Render(badge)
-	return padRight(out, inner)
+	return resumeBG(padRight(out, inner), colBand)
 }
 
 type segment struct {
@@ -432,6 +462,15 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 		marker = "▌ "
 	}
 
+	// On the mint selection the accent would vanish into the background, so
+	// the port and the marker switch to the selection's own ink.
+	portStyle := stPort
+	markerStyle := stMarker
+	if selected {
+		portStyle = lipgloss.NewStyle().Bold(true).Foreground(colSelFg)
+		markerStyle = lipgloss.NewStyle().Bold(true).Foreground(colSelFg)
+	}
+
 	process := p.Process
 	if process == "" {
 		process = "(sin permiso)"
@@ -455,8 +494,8 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 	tagStr := strings.Join(tags, " ")
 
 	segs := []segment{
-		{marker, stMarker},
-		{padRight(fmt.Sprintf("%d/%s", p.Port, p.Protocol), 10), stPort},
+		{marker, markerStyle},
+		{padRight(fmt.Sprintf("%d/%s", p.Port, p.Protocol), 10), portStyle},
 		{" ", base},
 		{padRight(truncate(process, processW), processW), base},
 	}
@@ -503,6 +542,9 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 	if total > inner {
 		// Extremely narrow terminals: never let a row break the frame.
 		return truncate(out, inner)
+	}
+	if bg != nil {
+		return resumeBG(out, bg)
 	}
 	return out
 }
