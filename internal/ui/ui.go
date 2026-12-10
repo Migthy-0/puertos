@@ -1,0 +1,245 @@
+// Package ui renders the terminal interface with Bubble Tea.
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"openports/internal/ports"
+)
+
+type screen int
+
+const (
+	viewList screen = iota
+	viewConfirm
+)
+
+// Model holds the TUI state.
+type Model struct {
+	all      []ports.Port
+	selected int
+	filter   textinput.Model
+	filterOn bool
+	devOnly  bool
+
+	screen      screen
+	confirmPort ports.Port
+
+	lastRefresh time.Time
+	loading     bool
+	errMsg      string
+
+	width, height int
+}
+
+// New builds the initial model.
+func New() Model {
+	f := textinput.New()
+	f.Placeholder = "puerto, proceso o proyecto…"
+	f.Prompt = "/ "
+	return Model{filter: f}
+}
+
+// Init loads the first batch of ports and starts the clock tick.
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(loadPorts, tickCmd())
+}
+
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
+
+	case tea.KeyMsg:
+		return m.handleKey(msg)
+
+	case portsLoadedMsg:
+		m.loading = false
+		if msg.err != nil {
+			m.errMsg = msg.err.Error()
+		} else {
+			m.all = msg.list
+			m.errMsg = ""
+			m.lastRefresh = time.Now()
+		}
+		return m, nil
+
+	case tickMsg:
+		return m, tickCmd()
+
+	case killResultMsg:
+		if msg.err != nil {
+			m.errMsg = "no se pudo matar: " + msg.err.Error()
+		} else {
+			m.errMsg = ""
+		}
+		return m, loadPorts
+
+	case openResultMsg:
+		if msg.err != nil {
+			m.errMsg = "no se pudo abrir la carpeta: " + msg.err.Error()
+		}
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.filterOn {
+		switch key.String() {
+		case "esc", "enter":
+			m.filterOn = false
+			m.filter.Blur()
+			m.selected = 0
+			return m, nil
+		default:
+			var cmd tea.Cmd
+			m.filter, cmd = m.filter.Update(key)
+			m.selected = 0
+			return m, cmd
+		}
+	}
+
+	switch m.screen {
+	case viewConfirm:
+		switch key.String() {
+		case "y", "Y":
+			p := m.confirmPort
+			m.screen = viewList
+			return m, killPort(p.PID)
+		case "n", "N", "esc":
+			m.screen = viewList
+		}
+		return m, nil
+
+	case viewList:
+		switch key.String() {
+		case "q", "ctrl+c":
+			return m, tea.Quit
+		case "/":
+			m.filterOn = true
+			m.filter.Focus()
+			return m, nil
+		case "r":
+			m.loading = true
+			return m, loadPorts
+		case "d":
+			m.devOnly = !m.devOnly
+			m.selected = 0
+		case "esc":
+			m.filter.SetValue("")
+			m.selected = 0
+		case "up", "k":
+			m.move(-1)
+		case "down", "j":
+			m.move(1)
+		case "enter":
+			if p, ok := m.current(); ok && p.PID > 0 {
+				m.screen = viewConfirm
+				m.confirmPort = p
+			}
+		case "o":
+			if p, ok := m.current(); ok && p.Cwd != "" {
+				return m, openDir(p.Cwd)
+			}
+		}
+	}
+	return m, nil
+}
+
+// visible returns the ports that pass the current filter and devOnly flag.
+func (m Model) visible() []ports.Port {
+	query := strings.ToLower(strings.TrimSpace(m.filter.Value()))
+	out := make([]ports.Port, 0, len(m.all))
+	for _, p := range m.all {
+		if m.devOnly && !p.IsDev {
+			continue
+		}
+		if query != "" && !matchPort(p, query) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// matchPort reports whether the query matches the port, process or cwd.
+func matchPort(p ports.Port, query string) bool {
+	return strings.Contains(fmt.Sprint(p.Port), query) ||
+		strings.Contains(strings.ToLower(p.Process), query) ||
+		strings.Contains(strings.ToLower(p.Cwd), query)
+}
+
+func (m Model) current() (ports.Port, bool) {
+	v := m.visible()
+	if len(v) == 0 {
+		return ports.Port{}, false
+	}
+	m.selected = clamp(m.selected, 0, len(v)-1)
+	return v[m.selected], true
+}
+
+func (m *Model) move(delta int) {
+	v := m.visible()
+	if len(v) == 0 {
+		return
+	}
+	m.selected = clamp(m.selected+delta, 0, len(v)-1)
+}
+
+func clamp(n, lo, hi int) int {
+	if n < lo {
+		return lo
+	}
+	if n > hi {
+		return hi
+	}
+	return n
+}
+
+// Messages and commands.
+
+type portsLoadedMsg struct {
+	list []ports.Port
+	err  error
+}
+
+func loadPorts() tea.Msg {
+	list, err := ports.List()
+	return portsLoadedMsg{list: list, err: err}
+}
+
+type tickMsg time.Time
+
+func tickCmd() tea.Cmd {
+	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
+		return tickMsg(t)
+	})
+}
+
+type killResultMsg struct {
+	err error
+}
+
+func killPort(pid int) tea.Cmd {
+	return func() tea.Msg {
+		return killResultMsg{err: ports.Kill(pid)}
+	}
+}
+
+type openResultMsg struct {
+	err error
+}
+
+func openDir(path string) tea.Cmd {
+	return func() tea.Msg {
+		return openResultMsg{err: ports.OpenDir(path)}
+	}
+}
