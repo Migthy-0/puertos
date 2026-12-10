@@ -7,6 +7,13 @@ import (
 	"sort"
 )
 
+// Risk levels for killing a process.
+const (
+	RiskNone     = ""
+	RiskInfra    = "infra"
+	RiskCritical = "critical"
+)
+
 // Port is one listening socket enriched with its process information.
 type Port struct {
 	Port     int    `json:"port"`
@@ -18,6 +25,11 @@ type Port struct {
 	IsDev    bool   `json:"isDev"`
 	IsSystem bool   `json:"isSystem"`
 	IsMine   bool   `json:"isMine"`
+
+	// Risk explains how dangerous it is to stop this process.
+	Risk       string `json:"risk"`
+	RiskReason string `json:"riskReason"`
+	Unit       string `json:"unit"` // systemd unit, when known
 }
 
 // DevPorts are the common development ports highlighted in the UI.

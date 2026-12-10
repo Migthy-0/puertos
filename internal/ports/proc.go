@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// enrich fills Cwd, Command, IsMine and IsSystem from /proc for a socket.
+// enrich fills Cwd, Command, IsMine, IsSystem and Risk from /proc.
 func (r rawSocket) enrich() Port {
 	p := Port{
 		Port:     r.Port,
@@ -17,13 +17,56 @@ func (r rawSocket) enrich() Port {
 		IsDev:    DevPorts[r.Port],
 	}
 	if r.PID <= 0 {
+		// We could not read the owner, so it belongs to root: unsafe to stop.
+		p.Risk = RiskCritical
+		p.RiskReason = "proceso de root; no puedo inspeccionarlo"
 		return p
 	}
 	p.Command = readCmdline(r.PID)
 	p.Cwd = readCwd(r.PID)
 	p.IsMine = ownedByMe(r.PID)
 	p.IsSystem = ownedByRoot(r.PID)
+
+	scope, unit := procScope(r.PID)
+	p.Unit = unit
+	p.Risk, p.RiskReason = classifyRisk(p.Process, p.IsSystem, scope)
 	return p
+}
+
+// procScope reads the cgroup of a process and reports whether it runs under
+// the system slice (OS services) or the user slice (your apps). It also
+// returns the systemd unit name when one is visible.
+func procScope(pid int) (scope, unit string) {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
+	if err != nil {
+		return "", ""
+	}
+
+	for _, line := range strings.Split(string(b), "\n") {
+		parts := strings.SplitN(line, ":", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		path := parts[2]
+		switch {
+		case strings.HasPrefix(path, "/system.slice"):
+			return "system", unitFromPath(path)
+		case strings.HasPrefix(path, "/user.slice"):
+			return "user", ""
+		case strings.HasPrefix(path, "/machine.slice"):
+			return "machine", unitFromPath(path)
+		}
+	}
+	return "", ""
+}
+
+// unitFromPath turns ".../sshd.service" into "sshd.service".
+func unitFromPath(path string) string {
+	idx := strings.LastIndex(path, "/")
+	if idx == -1 {
+		return ""
+	}
+	return path[idx+1:]
 }
 
 // readCwd returns the working directory of a process. In Linux

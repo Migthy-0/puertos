@@ -36,6 +36,8 @@ var (
 	stRoot   = lipgloss.NewStyle().Foreground(colWarn)
 	stDanger = lipgloss.NewStyle().Bold(true).Foreground(colDanger)
 	stMarker = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+	stCrit   = lipgloss.NewStyle().Bold(true).Foreground(colSelFg).Background(colDanger)
+	stInfra  = lipgloss.NewStyle().Bold(true).Foreground(colDevFg).Background(colWarn)
 
 	stFrame = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -181,6 +183,7 @@ func (m Model) listLines(inner int) []string {
 	selected := m.selectedIndex(len(visible))
 
 	var all []displayLine
+	all = append(all, displayLine{text: tableHeader(inner), index: -1}, displayLine{text: "", index: -1})
 	lastKey := "\x00none"
 	for i, p := range visible {
 		key := groupKey(p)
@@ -225,6 +228,19 @@ func (m Model) listLines(inner int) []string {
 	return out
 }
 
+// tableHeader is the single column legend shown above the list.
+func tableHeader(inner int) string {
+	processW, commandW, tagsW := columnWidths(inner)
+
+	line := "  " + padRight("PUERTO", 10) + " " + padRight("PROCESO", processW)
+	if commandW > 0 {
+		line += " " + padRight("COMANDO", commandW)
+	}
+	line += " " + padLeft("PID", 8) + " " + padRight("", tagsW)
+
+	return stFaint.Render(padRight(truncate(line, inner), inner))
+}
+
 func groupHeader(p ports.Port, inner int) string {
 	key := groupKey(p)
 	name := "sin proyecto"
@@ -267,13 +283,13 @@ func columnWidths(inner int) (processW, commandW, tagsW int) {
 		processW = 16
 	}
 
-	tagsW = 9
+	tagsW = 12
 	if inner < 70 {
 		tagsW = 8
 	}
 
-	// marker(2) port(10) gap(1) process gap(1) command gap(1) pid(11) gap(1) tags
-	fixed := 2 + 10 + 1 + processW + 1 + 1 + 11 + 1 + tagsW
+	// marker(2) port(10) gap(1) process gap(1) command gap(1) pid(8) gap(1) tags
+	fixed := 2 + 10 + 1 + processW + 1 + 1 + 8 + 1 + tagsW
 	commandW = inner - fixed
 	if commandW < 5 {
 		commandW = 0
@@ -301,15 +317,18 @@ func dataRow(p ports.Port, selected bool, inner int) string {
 
 	pid := "—"
 	if p.PID > 0 {
-		pid = fmt.Sprintf("pid %d", p.PID)
+		pid = fmt.Sprintf("%d", p.PID)
 	}
 
 	var tags []string
 	if p.IsDev {
 		tags = append(tags, stDev.Render("dev"))
 	}
-	if p.IsSystem {
-		tags = append(tags, stRoot.Render("root"))
+	switch p.Risk {
+	case ports.RiskCritical:
+		tags = append(tags, stCrit.Render("crítico"))
+	case ports.RiskInfra:
+		tags = append(tags, stInfra.Render("infra"))
 	}
 	tagStr := strings.Join(tags, " ")
 
@@ -327,7 +346,7 @@ func dataRow(p ports.Port, selected bool, inner int) string {
 	}
 	segs = append(segs,
 		segment{" ", base},
-		segment{padLeft(truncate(pid, 11), 11), stDim},
+		segment{padLeft(truncate(pid, 8), 8), stDim},
 		segment{" ", base},
 		segment{padLeft(truncate(tagStr, tagsW), tagsW), base},
 	)
@@ -378,21 +397,44 @@ func (m Model) confirmView() string {
 	if p.Cwd != "" {
 		lines = append(lines, kv("carpeta", tildeHome(p.Cwd)))
 	}
+	if p.Unit != "" {
+		lines = append(lines, kv("servicio", p.Unit))
+	}
+	if p.Risk != ports.RiskNone {
+		lines = append(lines, kv("riesgo", riskLabel(p)))
+	}
 
-	if !p.IsMine || p.IsSystem {
-		who := "de otro usuario"
-		if p.IsSystem {
-			who = "del sistema"
+	// The warning grows with the consequence of stopping the process.
+	switch {
+	case p.Risk == ports.RiskCritical:
+		service := "es un servicio del sistema"
+		if p.Unit != "" {
+			service = "es el servicio " + p.Unit
 		}
 		lines = append(lines,
 			"",
-			stRoot.Render(padRight(truncate("! este proceso es "+who+", matarlo puede afectar tu sistema", inner), inner)),
+			stDanger.Render(padRight(truncate("! "+service+": podrías tumbar la red, tu sesión o el equipo", inner), inner)),
 		)
+	case p.Risk == ports.RiskInfra:
+		lines = append(lines,
+			"",
+			stRoot.Render(padRight(truncate("! da red a tus contenedores: tus contenedores podrían quedarse sin red", inner), inner)),
+		)
+	case !p.IsMine:
+		lines = append(lines,
+			"",
+			stRoot.Render(padRight(truncate("! este proceso es de otro usuario, matarlo puede afectar tu sistema", inner), inner)),
+		)
+	}
+
+	confirmLabel := "[y] sí, matar"
+	if p.Risk == ports.RiskCritical {
+		confirmLabel = "[y] matar de todas formas"
 	}
 
 	lines = append(lines,
 		"",
-		stDanger.Render("[y] sí, matar")+"   "+stFaint.Render("[n/esc] cancelar"),
+		stDanger.Render(confirmLabel)+"   "+stFaint.Render("[n/esc] cancelar"),
 		stFaint.Render("se envía SIGTERM; el proceso puede tardar un momento en cerrar"),
 	)
 	box := stFrame.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
@@ -407,6 +449,18 @@ func processLabel(p ports.Port) string {
 		return "(sin permiso)"
 	}
 	return p.Process
+}
+
+// riskLabel is the human explanation of the risk tier.
+func riskLabel(p ports.Port) string {
+	switch p.Risk {
+	case ports.RiskCritical:
+		return "crítico · " + p.RiskReason
+	case ports.RiskInfra:
+		return "infraestructura · " + p.RiskReason
+	default:
+		return "seguro de detener"
+	}
 }
 
 // tildeHome shortens paths under the user's home directory.

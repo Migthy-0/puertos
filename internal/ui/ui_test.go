@@ -11,8 +11,9 @@ import (
 func sample() []ports.Port {
 	return []ports.Port{
 		{Port: 4321, Protocol: "tcp", PID: 10, Process: "node", Cwd: "/home/migthy/proyectos/blog", IsDev: true, IsMine: true},
-		{Port: 1433, Protocol: "tcp", PID: 20, Process: "pasta", Cwd: "/home/migthy/.local/share/containers", IsDev: true, IsMine: true},
-		{Port: 22, Protocol: "tcp", PID: 30, Process: "sshd", Cwd: "/usr/lib", IsDev: false, IsMine: false},
+		{Port: 1433, Protocol: "tcp", PID: 20, Process: "pasta", Cwd: "/home/migthy/.local/share/containers", IsDev: true, IsMine: true, Risk: ports.RiskInfra, RiskReason: "infraestructura de contenedores"},
+		{Port: 22, Protocol: "tcp", PID: 30, Process: "sshd", Cwd: "/usr/lib", IsSystem: true, Risk: ports.RiskCritical, RiskReason: "servicio del sistema", Unit: "sshd.service"},
+		{Port: 631, Protocol: "tcp", Risk: ports.RiskCritical, RiskReason: "proceso de root; no puedo inspeccionarlo"},
 	}
 }
 
@@ -57,7 +58,7 @@ func TestViewRenders(t *testing.T) {
 	m.lastRefresh = time.Now()
 
 	out := m.View()
-	for _, want := range []string{"4321", "node", "sshd", "dev", "último refresco"} {
+	for _, want := range []string{"4321", "node", "sshd", "dev", "último refresco", "PUERTO", "crítico", "infra"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("View() no contiene %q", want)
 		}
@@ -71,6 +72,15 @@ func TestViewRenders(t *testing.T) {
 	}
 	if !strings.Contains(confirm, "node") {
 		t.Error("confirmView() no muestra el proceso")
+	}
+
+	// A critical service must warn about the real consequence.
+	m.confirmPort = sample()[2]
+	if crit := m.View(); !strings.Contains(crit, "podrías tumbar la red") {
+		t.Error("confirmView() no advierte del riesgo crítico")
+	}
+	if crit := m.View(); !strings.Contains(crit, "sshd.service") {
+		t.Error("confirmView() no muestra la unidad de systemd")
 	}
 }
 

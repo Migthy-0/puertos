@@ -10,8 +10,9 @@ A terminal app (TUI) that answers *"what is listening on my machine, and where d
 
 ## Features
 
-- Lists every listening socket: port, protocol, PID, process, full command and working directory (cwd).
+- Lists every listening socket as a table: port, protocol, PID, process, full command and working directory (cwd).
 - Groups entries by project (cwd) and highlights dev ports (4321, 3000, 5173, 1433).
+- Flags risky targets with evidence, not guesses: `crítico` when the process is root-owned or runs under `/system.slice` (DNS, printing, NTP, SSH), and `infra` when it is container networking (pasta, slirp4netns, rootlessport). The confirmation dialog names the systemd unit and the real consequence.
 - Filter by port, process or project; toggle "dev only".
 - Kill a process only after a confirmation that shows name, PID and command, with an extra warning for system or foreign processes.
 - Open a project folder in your file manager (`xdg-open`).
