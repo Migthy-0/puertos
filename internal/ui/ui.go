@@ -61,12 +61,13 @@ type Model struct {
 	width, height int
 }
 
-// New builds the initial model.
+// New builds the initial model. It opens on the desarrollo tab, which is what
+// you are usually hunting for.
 func New() Model {
 	f := textinput.New()
 	f.Placeholder = "puerto, proceso o proyecto…"
 	f.Prompt = "/ "
-	return Model{filter: f}
+	return Model{filter: f, tab: tabDev}
 }
 
 // Init loads the first batch of ports and starts the clock tick.

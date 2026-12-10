@@ -92,6 +92,7 @@ func TestZebraStripesAlternate(t *testing.T) {
 }
 func TestViewRenders(t *testing.T) {
 	m := New()
+	m.tab = tabAll
 	m.all = sample()
 	m.lastRefresh = time.Now()
 
@@ -124,6 +125,7 @@ func TestViewRenders(t *testing.T) {
 
 func TestVisibleGroupsContiguous(t *testing.T) {
 	m := New()
+	m.tab = tabAll
 	m.all = []ports.Port{
 		{Port: 9000, Protocol: "tcp", Cwd: "/tmp/a", Process: "a1"},
 		{Port: 100, Protocol: "tcp", Cwd: "/tmp/b", Process: "b1"},
@@ -169,6 +171,7 @@ func TestTruncateAndPad(t *testing.T) {
 
 func TestFrameFitsTerminalWidth(t *testing.T) {
 	m := New()
+	m.tab = tabAll
 	m.all = sample()
 	m.lastRefresh = time.Now()
 	m.width = 80
@@ -190,6 +193,7 @@ func TestFrameFitsTerminalWidth(t *testing.T) {
 func TestLongCommandAndPathAreTruncated(t *testing.T) {
 	long := "/usr/bin/algo --una-bandera-muy-larga --otra-bandera-mas-larga-todavia --y-otra-mas --sigue-sigue-sigue"
 	m := New()
+	m.tab = tabAll
 	m.all = []ports.Port{{
 		Port: 9999, Protocol: "tcp", PID: 42, Process: "algo",
 		Command: long, Cwd: "/home/x/un/proyecto/con/un/nombre/larguisimo/y/mas/adentro", IsMine: true,
@@ -211,5 +215,12 @@ func TestLongCommandAndPathAreTruncated(t *testing.T) {
 		if strings.Contains(view, long) {
 			t.Errorf("ancho %d: el comando completo no debería caber", width)
 		}
+	}
+}
+
+func TestStartsOnDevTab(t *testing.T) {
+	m := New()
+	if m.tabIndex() != tabDev {
+		t.Fatalf("la pestaña inicial es %d, esperaba desarrollo (%d)", m.tabIndex(), tabDev)
 	}
 }
