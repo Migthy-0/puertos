@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"openports/internal/ports"
 )
 
@@ -293,5 +295,43 @@ func TestLegendExplainsOnlyVisibleTags(t *testing.T) {
 		if !strings.Contains(legend, want) {
 			t.Errorf("la leyenda de todos debe explicar %q: %q", want, legend)
 		}
+	}
+}
+
+func TestTabNavigationWithArrowsAndTabKey(t *testing.T) {
+	m := New()
+	if m.tabIndex() != tabDev {
+		t.Fatalf("arranca en %d", m.tabIndex())
+	}
+
+	m.nextTab(1)
+	if m.tabIndex() != tabCritical {
+		t.Errorf("→ desde desarrollo: %d, esperaba críticos", m.tabIndex())
+	}
+	m.nextTab(1)
+	if m.tabIndex() != tabInfra {
+		t.Errorf("→ desde críticos: %d, esperaba infra", m.tabIndex())
+	}
+	m.nextTab(1)
+	if m.tabIndex() != tabAll {
+		t.Errorf("→ desde infra debe dar la vuelta a todos, obtuve %d", m.tabIndex())
+	}
+	m.nextTab(-1)
+	if m.tabIndex() != tabInfra {
+		t.Errorf("← desde todos debe dar la vuelta a infra, obtuve %d", m.tabIndex())
+	}
+}
+
+func TestArrowsSwitchTabsOnlyOutsideFilter(t *testing.T) {
+	m := New()
+	// With the filter focused, arrows belong to the text cursor.
+	m.filterOn = true
+	if next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRight}); next.(Model).tabIndex() != tabDev {
+		t.Error("con el buscador activo, → no debe cambiar de pestaña")
+	}
+	// Outside the filter they switch tabs.
+	m.filterOn = false
+	if next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRight}); next.(Model).tabIndex() != tabCritical {
+		t.Error("→ debe cambiar de pestaña")
 	}
 }

@@ -162,12 +162,10 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "d":
 			m.tab = tabDev
 			m.selected = 0
-		case "tab":
-			m.tab = (m.tabIndex() + 1) % len(tabs)
-			m.selected = 0
-		case "shift+tab":
-			m.tab = (m.tabIndex() - 1 + len(tabs)) % len(tabs)
-			m.selected = 0
+		case "tab", "right", "l":
+			m.nextTab(1)
+		case "shift+tab", "left", "h":
+			m.nextTab(-1)
 		case "1", "2", "3", "4":
 			if n := int(key.String()[0] - '1'); n < len(tabs) {
 				m.tab = n
@@ -236,6 +234,13 @@ func (m Model) visible() []ports.Port {
 		return out[i].Protocol < out[j].Protocol
 	})
 	return out
+}
+
+// nextTab moves the active tab, wrapping around.
+func (m *Model) nextTab(delta int) {
+	n := len(tabs)
+	m.tab = ((m.tabIndex()+delta)%n + n) % n
+	m.selected = 0
 }
 
 // tabIndex keeps the active tab inside the slice bounds.
