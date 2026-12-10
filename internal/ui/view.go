@@ -283,6 +283,18 @@ func (m Model) listLines(inner int) []string {
 
 	selected := m.selectedIndex(len(visible))
 
+	// A tag that matches the active tab is redundant: everything in the
+	// desarrollo tab is dev, everything in the críticos tab is critical.
+	hideTag := ""
+	switch m.tabIndex() {
+	case tabDev:
+		hideTag = "dev"
+	case tabCritical:
+		hideTag = "crítico"
+	case tabInfra:
+		hideTag = "infra"
+	}
+
 	// Split the visible ports into contiguous groups so each project renders
 	// as its own little table.
 	type portGroup struct {
@@ -312,7 +324,7 @@ func (m Model) listLines(inner int) []string {
 		all = append(all, displayLine{text: groupHeader(g.ports[0], len(g.ports), inner), index: -1})
 		for j, p := range g.ports {
 			index := g.first + j
-			all = append(all, displayLine{text: dataRow(p, index == selected, stripeFor(j), inner), index: index})
+			all = append(all, displayLine{text: dataRow(p, index == selected, stripeFor(j), hideTag, inner), index: index})
 		}
 	}
 
@@ -446,7 +458,7 @@ func columnWidths(inner int) (processW, commandW, tagsW int) {
 	return processW, commandW, tagsW
 }
 
-func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner int) string {
+func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, hideTag string, inner int) string {
 	processW, commandW, tagsW := columnWidths(inner)
 
 	// The selected row keeps its own highlight; the rest alternate stripes.
@@ -482,13 +494,13 @@ func dataRow(p ports.Port, selected bool, stripe lipgloss.TerminalColor, inner i
 	}
 
 	var tags []string
-	if p.IsDev {
+	if p.IsDev && hideTag != "dev" {
 		tags = append(tags, stDev.Render("dev"))
 	}
-	switch p.Risk {
-	case ports.RiskCritical:
+	if p.Risk == ports.RiskCritical && hideTag != "crítico" {
 		tags = append(tags, stCrit.Render("crítico"))
-	case ports.RiskInfra:
+	}
+	if p.Risk == ports.RiskInfra && hideTag != "infra" {
 		tags = append(tags, stInfra.Render("infra"))
 	}
 	tagStr := strings.Join(tags, " ")

@@ -224,3 +224,45 @@ func TestStartsOnDevTab(t *testing.T) {
 		t.Fatalf("la pestaña inicial es %d, esperaba desarrollo (%d)", m.tabIndex(), tabDev)
 	}
 }
+
+func TestTagMatchingActiveTabIsHidden(t *testing.T) {
+	// dataRow is the pure function that draws one line, so test it directly:
+	// the tab bar labels ("críticos", "infra") would otherwise confuse a
+	// substring check.
+	dev := ports.Port{Port: 4321, Protocol: "tcp", PID: 1, Process: "node", IsDev: true, IsMine: true}
+	crit := ports.Port{Port: 22, Protocol: "tcp", PID: 2, Process: "sshd", Risk: ports.RiskCritical}
+	infra := ports.Port{Port: 1433, Protocol: "tcp", PID: 3, Process: "pasta", Risk: ports.RiskInfra}
+
+	cases := []struct {
+		name    string
+		port    ports.Port
+		hideTag string
+		want    bool
+	}{
+		{"dev visible fuera de su pestaña", dev, "", true},
+		{"dev oculto en su pestaña", dev, "dev", false},
+		{"crítico visible fuera de su pestaña", crit, "", true},
+		{"crítico oculto en su pestaña", crit, "crítico", false},
+		{"infra visible fuera de su pestaña", infra, "", true},
+		{"infra oculto en su pestaña", infra, "infra", false},
+		{"otra pestaña no oculta dev", dev, "crítico", true},
+	}
+
+	labels := map[string]string{"dev": "dev", "crítico": "crítico", "infra": "infra"}
+	for _, c := range cases {
+		row := dataRow(c.port, false, colStripeA, c.hideTag, 100)
+		label := ""
+		switch {
+		case c.port.IsDev:
+			label = labels["dev"]
+		case c.port.Risk == ports.RiskCritical:
+			label = labels["crítico"]
+		default:
+			label = labels["infra"]
+		}
+		got := strings.Contains(row, label)
+		if got != c.want {
+			t.Errorf("%s: etiqueta %q visible = %v, esperaba %v", c.name, label, got, c.want)
+		}
+	}
+}
